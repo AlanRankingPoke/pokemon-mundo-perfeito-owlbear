@@ -1159,12 +1159,10 @@ const ESTILO_FICHA = `<style> :root { --pm-bg: #f3f7fb; --pm-panel: #ffffff; --p
 #app .pmpFidelidadeBotoes button{min-height:34px!important;padding:6px 11px!important;flex:0 0 auto;}
 #app .pmpFidelidadeBotoes strong{font-size:12px;flex:1;}
 #app .pmpFidelidadePainel select{min-height:34px!important;max-width:100%;font-size:11px;}
-#app .pmpSaveProficiencia{display:flex;justify-content:center;align-items:center;gap:3px;font-size:9px;line-height:1.2;margin:2px 0 0;cursor:pointer;}
-#app .pmpSaveProficiencia input{width:13px!important;min-height:13px!important;height:13px!important;padding:0!important;accent-color:#189cde;}
 #app .pmpTalEscolhas{display:grid;gap:4px;margin-top:6px;font-size:10px;}
 #app .pmpTalEscolhas select{min-height:30px!important;width:100%!important;font-size:10px;}
 #app.temaEscuroFicha :is(.pmpVidaAuto,.pmpFidelidadePainel,.pmpVidaDado,.pmpTalEscolhas){background:#081a2c!important;color:#f0fbff!important;border-color:#16aeea!important;}
-#app.temaEscuroFicha :is(.pmpVidaDados,.pmpVidaCabecalho,.pmpVidaNota,.pmpFidelidadePainel strong,.pmpSaveProficiencia){color:#f0fbff!important;-webkit-text-fill-color:#f0fbff!important;}
+#app.temaEscuroFicha :is(.pmpVidaDados,.pmpVidaCabecalho,.pmpVidaNota,.pmpFidelidadePainel strong){color:#f0fbff!important;-webkit-text-fill-color:#f0fbff!important;}
 #app.temaEscuroFicha .pmpFidelidadePainel select,#app.temaEscuroFicha .pmpTalEscolhas select{background:#0a2846!important;color:#fff!important;border:1px solid #18baff!important;}
 
 /* V26 - Lealdade compacta; dados de HP internos, sem painel visível. */
@@ -4194,7 +4192,6 @@ return `
               "
             >
             ${bonusHtml}
-            ${tipo === "save" ? `<label class="pmpSaveProficiencia" title="Proficiente nesta salvaguarda?"><input type="checkbox" data-no-autosave="1" data-pmp-save-prof="${atributo}"><span>Prof.</span></label>` : ""}
             ${botao}
           </div>
         `;
@@ -9907,27 +9904,6 @@ function ativarPericiaLealdadePokemonPmp(token) {
    }finally{ocupada=false;if(seletor.isConnected)seletor.disabled=false;}
  });
 }
-function ativarProficienciasSalvaguardaPokemonPmp(token) {
- for(const input of document.querySelectorAll('[data-pmp-save-prof]')){
-  const a=input.dataset.pmpSaveProf;
-  const porTalento=talentosPokemonV23(token).includes(`Resiliente (${a.toUpperCase()})`);
-  input.checked=proficienteSalvaguardaPmp(token,a);
-  input.disabled=porTalento;
-  input.title=porTalento?'Proficiência concedida pelo talento Resiliente':'Proficiência de salvaguarda';
-  input.addEventListener('change',async()=>{
-   const atual=await pegarTokenAtualizado(token.id);if(!atual)return;
-   const marks={...(atual.metadata[PMP_V23_PROF_SAVES]||{})};marks[a]=input.checked;
-   await OBR.scene.items.updateItems([token.id],items=>{
-     for(const it of items)if(it.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
-       it.metadata[PMP_V23_PROF_SAVES]=marks;
-       atualizarDerivadosPokemonPmp(it.metadata,true);
-     }
-   });
-   const salvo=await pegarTokenAtualizado(token.id);
-   if(salvo){Object.assign(token.metadata,salvo.metadata);mostrarFichaPokemon(salvo);}
-  });
- }
-}
 function mostrarFichaPokemon(token) { const app = document.querySelector("#app");
 const megaAtivaStatus = megaAtivaNoToken(token);
 const megaDistribuicaoStatus = distribuicaoMegaDoToken(token);
@@ -10417,7 +10393,6 @@ ativarSeletorItemPokemonPmp(token);
 ativarCalculoStatusPokemon();
 ativarIndicadoresBonusStatusPokemon(token);
 ativarLealdadeHpPokemonPmp(token);
-ativarProficienciasSalvaguardaPokemonPmp(token);
 ativarRolagensSalvaguarda(token);
 if(dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.faltando>0 ||
    Number(token.metadata[`${PREFIX}/pokemon-level`]||0)<nivelMinimoPokemonPmp(token))) {
