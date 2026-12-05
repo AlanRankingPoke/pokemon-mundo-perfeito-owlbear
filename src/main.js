@@ -1166,6 +1166,76 @@ const ESTILO_FICHA = `<style> :root { --pm-bg: #f3f7fb; --pm-panel: #ffffff; --p
 #app.temaEscuroFicha :is(.pmpVidaAuto,.pmpFidelidadePainel,.pmpVidaDado,.pmpTalEscolhas){background:#081a2c!important;color:#f0fbff!important;border-color:#16aeea!important;}
 #app.temaEscuroFicha :is(.pmpVidaDados,.pmpVidaCabecalho,.pmpVidaNota,.pmpFidelidadePainel strong,.pmpSaveProficiencia){color:#f0fbff!important;-webkit-text-fill-color:#f0fbff!important;}
 #app.temaEscuroFicha .pmpFidelidadePainel select,#app.temaEscuroFicha .pmpTalEscolhas select{background:#0a2846!important;color:#fff!important;border:1px solid #18baff!important;}
+
+/* V26 - Lealdade compacta; dados de HP internos, sem painel visível. */
+#app .pmpLealdadeCompacto {
+  display:flex!important;align-items:center!important;gap:7px!important;
+  flex-wrap:wrap!important;width:max-content!important;max-width:100%!important;
+  margin:6px 0 1px!important;min-height:30px!important;
+  padding:2px 0!important;background:transparent!important;
+}
+#app .pmpLealdadeRotulo {font-size:11px!important;font-weight:900!important;color:#31465a!important;white-space:nowrap!important;}
+#app .pmpLealdadeAcoes {display:flex!important;gap:4px!important;align-items:center!important;background:transparent!important;}
+#app .pmpLealdadeAcoes button {
+  flex:0 0 28px!important;width:28px!important;min-width:28px!important;
+  height:28px!important;min-height:28px!important;padding:0!important;
+  line-height:1!important;font-size:17px!important;font-weight:900!important;
+  border:1px solid #c27777!important;border-radius:7px!important;
+  background:#fff8f8!important;color:#981c1c!important;
+}
+#app .pmpLealdadeAcoes strong {
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-width:28px!important;height:26px!important;font-size:13px!important;
+  color:#1d2d42!important;font-weight:900!important;
+}
+#app .pmpLealdadeAviso {font-size:9px!important;font-weight:700!important;color:#666!important;}
+#app .pmpPericiaLealdadeMini {
+  display:flex!important;align-items:center!important;gap:7px!important;
+  flex-wrap:wrap!important;padding:7px 8px!important;margin:5px 0 9px!important;
+  border:1px solid #d6afaf!important;border-radius:9px!important;
+  background:#fffafa!important;color:#23364a!important;
+}
+#app .pmpPericiaLealdadeMini label {font-size:10px!important;font-weight:900!important;white-space:nowrap!important;}
+#app .pmpPericiaLealdadeMini select {
+  flex:1 1 130px!important;min-width:120px!important;max-width:260px!important;
+  min-height:30px!important;height:30px!important;padding:4px 7px!important;
+  background:#fff!important;color:#202b38!important;font-size:10px!important;
+  border:1px solid #c8abab!important;border-radius:7px!important;
+}
+#app .pmpPericiaLealdadeMini [role="status"] {font-size:9px!important;color:#b72b2b!important;}
+#app.temaEscuroFicha .pmpLealdadeCompacto {background:transparent!important;}
+#app.temaEscuroFicha .pmpLealdadeRotulo,
+#app.temaEscuroFicha .pmpLealdadeAcoes strong,
+#app.temaEscuroFicha .pmpPericiaLealdadeMini label {color:#f1faff!important;-webkit-text-fill-color:#f1faff!important;}
+#app.temaEscuroFicha .pmpLealdadeAcoes button {
+  background:#09243d!important;color:#f4faff!important;
+  -webkit-text-fill-color:#f4faff!important;border-color:#15baf8!important;
+}
+#app.temaEscuroFicha .pmpPericiaLealdadeMini {
+  background:#091a2c!important;color:#f3fbff!important;border-color:#17b1ed!important;
+}
+#app.temaEscuroFicha .pmpPericiaLealdadeMini select {
+  background:#0a2846!important;color:#fff!important;
+  -webkit-text-fill-color:#fff!important;border-color:#18baff!important;
+}
+#app.temaEscuroFicha .pmpLealdadeAviso,
+#app.temaEscuroFicha .pmpPericiaLealdadeMini [role="status"] {color:#71dcff!important;}
+
+
+/* V26: contraste no tema claro, mesmo com estilos globais herdados. */
+#app:not(.temaEscuroFicha) .pmpLealdadeAcoes button {
+  background:#fffafa!important;background-image:none!important;
+  color:#902626!important;-webkit-text-fill-color:#902626!important;
+  border:1px solid #bf7474!important;opacity:1!important;
+}
+#app:not(.temaEscuroFicha) .pmpPericiaLealdadeMini select {
+  background:#ffffff!important;background-image:none!important;
+  color:#1c2939!important;-webkit-text-fill-color:#1c2939!important;
+  border:1px solid #bca5a5!important;opacity:1!important;
+}
+#app:not(.temaEscuroFicha) .pmpLealdadeAcoes strong {
+  color:#1c2939!important;-webkit-text-fill-color:#1c2939!important;
+}
 </style>`;
 
 // Preferência visual do participante, separada dos metadados dos tokens.
@@ -9768,34 +9838,73 @@ function ativarSeletorHabilidadePokemonPmp(token) {
 function ativarLealdadeHpPokemonPmp(token) {
  const menos=document.getElementById('pmpFidelidadeMenos');
  const mais=document.getElementById('pmpFidelidadeMais');
- const skill=document.getElementById('pmpFidelidadePericia');
+ const valor=document.getElementById('pmpFidelidadeValor');
  const aviso=document.getElementById('pmpFidelidadeAviso');
  let salvando=false;
- async function salvar(nivel=lealdadePokemonPmp(token),pericia=null){
-   if(salvando)return;salvando=true;
+ const ajustarBotoes=ocupado=>{
+   if(menos)menos.disabled=ocupado||lealdadePokemonPmp(token)<=-3;
+   if(mais)mais.disabled=ocupado||lealdadePokemonPmp(token)>=3;
+ };
+ const salvar=async novaLealdade=>{
+   if(salvando)return;
+   const nivel=Math.min(3,Math.max(-3,Math.trunc(Number(novaLealdade)||0)));
+   if(nivel===lealdadePokemonPmp(token))return;
+   salvando=true;ajustarBotoes(true);
+   if(aviso)aviso.textContent='Salvando…';
+   try {
+     const atual=await pegarTokenAtualizado(token.id);
+     if(!atual||atual.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha de Pokémon indisponível.');
+     await OBR.scene.items.updateItems([token.id],items=>{
+       for(const item of items)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
+         item.metadata[PMP_V23_LEALDADE]=nivel;
+       }
+     });
+     // Um único recálculo: rolagens de HP antigas são preservadas; novas são salvas.
+     const salvo=await sincronizarDerivadosPokemonPmp(token,true);
+     if(!salvo)throw new Error('Não foi possível atualizar o Pokémon.');
+     Object.assign(token.metadata,salvo.metadata);
+     // Repinta somente se a aba Status deste mesmo Pokémon continuar aberta.
+     const controle=document.getElementById('pmpLealdadeCompacto');
+     if(controle?.dataset.tokenId===String(token.id))mostrarFichaPokemon(salvo);
+   }catch(erro){
+     console.error('Erro ao atualizar Lealdade:',erro);
+     if(aviso)aviso.textContent=erro?.message||'Não foi possível salvar a Lealdade.';
+   }finally{
+     salvando=false;
+     if(valor?.isConnected)valor.textContent=`${formatarBonus(lealdadePokemonPmp(token))}`;
+     ajustarBotoes(false);
+   }
+ };
+ menos?.addEventListener('click',()=>void salvar(lealdadePokemonPmp(token)-1));
+ mais?.addEventListener('click',()=>void salvar(lealdadePokemonPmp(token)+1));
+}
+function ativarPericiaLealdadePokemonPmp(token) {
+ const seletor=document.getElementById('pmpFidelidadePericia');
+ const aviso=document.getElementById('pmpPericiaLealdadeAviso');
+ if(!seletor)return;
+ let ocupada=false;
+ seletor.addEventListener('change',async()=>{
+   if(ocupada)return;
+   ocupada=true;seletor.disabled=true;
+   const valor=seletor.value;
    try{
-    const atual=await pegarTokenAtualizado(token.id);if(!atual)return;
-    await OBR.scene.items.updateItems([token.id],items=>{
-      for(const it of items)if(it.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
-        it.metadata[PMP_V23_LEALDADE]=nivel;
-        if(pericia!==null)it.metadata[PMP_V23_LEALDADE_PERICIA]=pericia;
-        atualizarDerivadosPokemonPmp(it.metadata,true);
-      }
-    });
-    const novo=await pegarTokenAtualizado(token.id);
-    if(novo){Object.assign(token.metadata,novo.metadata);await sincronizarDerivadosPokemonPmp(token,true);mostrarFichaPokemon(token);}
-   }catch(err){if(aviso)aviso.textContent=err?.message||'Erro ao salvar Lealdade.';}
-   finally{salvando=false;}
- }
- menos?.addEventListener('click',()=>salvar(Math.max(-3,lealdadePokemonPmp(token)-1)));
- mais?.addEventListener('click',()=>salvar(Math.min(3,lealdadePokemonPmp(token)+1)));
- skill?.addEventListener('change',()=>salvar(lealdadePokemonPmp(token),skill.value));
- document.getElementById('pmpRecalcularHp')?.addEventListener('click',async()=>{
-   const botao=document.getElementById('pmpRecalcularHp');if(!botao||botao.disabled)return;
-   botao.disabled=true;
-   try{const atualizado=await sincronizarDerivadosPokemonPmp(token,true);
-    if(atualizado)mostrarFichaPokemon(atualizado);
-   }catch(err){console.error('Recalcular Pokémon:',err);}finally{if(botao.isConnected)botao.disabled=false;}
+     const atual=await pegarTokenAtualizado(token.id);
+     if(!atual||atual.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha de Pokémon indisponível.');
+     await OBR.scene.items.updateItems([token.id],items=>{
+       for(const item of items)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
+         item.metadata[PMP_V23_LEALDADE_PERICIA]=valor;
+       }
+     });
+     const atualizado=await pegarTokenAtualizado(token.id);
+     if(!atualizado)throw new Error('Não foi possível salvar a perícia.');
+     Object.assign(token.metadata,atualizado.metadata);
+     // Atualiza a lista de perícias automaticamente, sem precisar de botão Salvar.
+     if(document.getElementById('pmpFidelidadePericia')===seletor)mostrarFichaPokemonPericias(atualizado);
+   }catch(erro){
+     console.error('Erro ao escolher perícia da Lealdade:',erro);
+     if(aviso)aviso.textContent=erro?.message||'Não foi possível salvar a perícia.';
+     seletor.value=String(token.metadata?.[PMP_V23_LEALDADE_PERICIA]||'');
+   }finally{ocupada=false;if(seletor.isConnected)seletor.disabled=false;}
  });
 }
 function ativarProficienciasSalvaguardaPokemonPmp(token) {
@@ -9952,34 +10061,14 @@ app.innerHTML = `
             >
           </div>
         </div>
-        <div class="pmpFidelidadePainel">
-          <div class="pmpVidaCabecalho"><span>🤝 Fidelidade (Lealdade)</span><span>Salvaguardas ${formatarBonus(bonusSalvaguardaLealdadePmp(token))}</span></div>
-          <div class="pmpFidelidadeBotoes">
+        <div class="pmpLealdadeCompacto" id="pmpLealdadeCompacto" data-token-id="${esc(token.id)}" title="A Lealdade modifica o HP máximo e as salvaguardas automaticamente">
+          <span class="pmpLealdadeRotulo">🤝 Lealdade</span>
+          <div class="pmpLealdadeAcoes">
             <button type="button" id="pmpFidelidadeMenos" aria-label="Diminuir Lealdade" ${lealdadePokemonPmp(token)<=-3?'disabled':''}>−</button>
-            <strong id="pmpFidelidadeValor">${formatarBonus(lealdadePokemonPmp(token))} · ${PMP_LEALDADE_LABELS[lealdadePokemonPmp(token)+3]}</strong>
+            <strong id="pmpFidelidadeValor" title="${PMP_LEALDADE_LABELS[lealdadePokemonPmp(token)+3]}">${formatarBonus(lealdadePokemonPmp(token))}</strong>
             <button type="button" id="pmpFidelidadeMais" aria-label="Aumentar Lealdade" ${lealdadePokemonPmp(token)>=3?'disabled':''}>+</button>
           </div>
-          <small class="pmpVidaNota">+2: +metade do nível em HP · +3: +nível inteiro em HP. Lealdade positiva: +1 em salvaguardas; negativa: −1.</small>
-          <label for="pmpFidelidadePericia">Perícia beneficiada pela Lealdade (+2/+3)</label>
-          <select id="pmpFidelidadePericia" data-no-autosave="1" ${lealdadePokemonPmp(token)>=2?'':'disabled'}>
-            <option value="">Escolher perícia</option>
-            ${PERICIAS.flatMap(g=>g.pericias).map(p=>`<option value="${p.id}" ${token.metadata?.[PMP_V23_LEALDADE_PERICIA]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}
-          </select>
-          <div id="pmpFidelidadeAviso" aria-live="polite" style="font-size:10px;min-height:10px"></div>
-        </div>
-        <div class="pmpVidaAuto">
-          <div class="pmpVidaCabecalho"><span>🎲 Dados de HP</span><span>HP Máximo automático</span></div>
-          ${hpAutoMostrado ? `<div class="pmpVidaDados">
-            <span class="pmpVidaDado">Dado de Vida: d${hpAutoMostrado.faces}</span>
-            <span class="pmpVidaDado">Base: ${hpAutoMostrado.base} HP no nível ${hpAutoMostrado.minimo}</span>
-            <span class="pmpVidaDado">CON retroativa: ${formatarBonus(hpAutoMostrado.conRetro)}</span>
-            <span class="pmpVidaDado">Níveis extras: ${formatarBonus(hpAutoMostrado.ganhoDados+hpAutoMostrado.ganhoCon)}</span>
-            <span class="pmpVidaDado">Robusto: ${formatarBonus(hpAutoMostrado.bonusRobusto)}</span>
-            <span class="pmpVidaDado">Lealdade: ${formatarBonus(hpAutoMostrado.bonusLealdade)}</span>
-          </div><details><summary>Ver dados já rolados (${hpAutoMostrado.rolagens.length})</summary><small class="pmpVidaNota">${esc(hpAutoMostrado.rolagens.map((v,i)=>`Nv. ${hpAutoMostrado.minimo+i+1}: d${hpAutoMostrado.faces} → ${v}`).join(' · ')||'Nenhum nível adicional rolado.')}</small></details>
-          ${hpAutoMostrado.avisoNivel?`<small class="pmpVidaNota">${esc(hpAutoMostrado.avisoNivel)}</small>`:''}` : '<small class="pmpVidaNota">Escolha uma Espécie para ativar o HP automático.</small>'}
-          <button id="pmpRecalcularHp" type="button">↻ Recalcular HP e salvaguardas</button>
-          <small class="pmpVidaNota">Cada novo dado é rolado uma vez e fica salvo; mudar Constituição ou Robusto não rola novos dados. O HP atual preserva o dano sofrido.</small>
+          <span id="pmpFidelidadeAviso" class="pmpLealdadeAviso" role="status" aria-live="polite"></span>
         </div>
         <input
           id="bonusEvasaoCa"
@@ -10333,7 +10422,7 @@ ativarRolagensSalvaguarda(token);
 if(dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.faltando>0 ||
    Number(token.metadata[`${PREFIX}/pokemon-level`]||0)<nivelMinimoPokemonPmp(token))) {
   void sincronizarDerivadosPokemonPmp(token,true).then(atualizado=>{
-    if(!atualizado || document.getElementById('pmpRecalcularHp')===null)return;
+    if(!atualizado || document.getElementById('pmpLealdadeCompacto')?.dataset.tokenId!==String(token.id))return;
     const hp=document.getElementById('hpMax'),hpa=document.getElementById('hpAtual');
     if(hp)hp.value=atualizado.metadata[`${PREFIX}/hpMax`];
     if(hpa)hpa.value=atualizado.metadata[`${PREFIX}/hpAtual`];
@@ -15652,6 +15741,14 @@ app.innerHTML = `
           return nomes.length?esc(nomes.join(' • ')):'Nenhuma perícia natural registrada para esta espécie.';
         })()}
       </div>
+      <div class="pmpPericiaLealdadeMini">
+        <label for="pmpFidelidadePericia">🤝 Perícia da Lealdade</label>
+        <select id="pmpFidelidadePericia" data-no-autosave="1" title="A partir de Lealdade +2 concede proficiência; em +3, especialização.">
+          <option value="">Nenhuma perícia escolhida</option>
+          ${PERICIAS.flatMap(g=>g.pericias).map(p=>`<option value="${p.id}" ${token.metadata?.[PMP_V23_LEALDADE_PERICIA]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}
+        </select>
+        <span id="pmpPericiaLealdadeAviso" role="status" aria-live="polite"></span>
+      </div>
       ${criarPericiasPokemon(valoresPericias,token)}
 
       <div style="height:8px"></div>
@@ -15676,6 +15773,7 @@ app.innerHTML = `
     `;
 ativarCabecalhoPokemon(token);
 ativarTalentosPokemonCatalogo(token);
+ativarPericiaLealdadePokemonPmp(token);
 ativarRolagensPericiasPokemon();
 const salvarPericiasPokemonDaTela = async () => {
   const novasPericias = {};
