@@ -104,6 +104,21 @@ const MEGA_MOVIMENTOS = [
   "movimento-caminhada", "movimento-escalada", "movimento-voo",
   "movimento-natacao", "movimento-escavacao", "movimento-flutuacao"
 ];
+// Mega: o primeiro tipo é obrigatório; o segundo é opcional.
+// Valores iguais aos do campo Type dos 1.026 Pokémon do PokédexPMP.
+const MEGA_TIPOS_VALIDOS = Object.freeze([
+  "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel",
+  "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark", "Fairy"
+]);
+function normalizarTiposMega(valor) {
+  if (!Array.isArray(valor) || valor.length < 1) return null;
+  const primeiro = String(valor[0] || "");
+  if (!MEGA_TIPOS_VALIDOS.includes(primeiro)) return null;
+  const segundo = String(valor[1] || "");
+  return segundo && segundo !== primeiro && MEGA_TIPOS_VALIDOS.includes(segundo)
+    ? [primeiro, segundo] : [primeiro];
+}
+
 
 function distribuicaoMegaPadrao() {
   return {
@@ -111,7 +126,8 @@ function distribuicaoMegaPadrao() {
     ca: 0,
     atributos: Object.fromEntries(MEGA_ATRIBUTOS.map((id) => [id, 0])),
     movimentos: Object.fromEntries(MEGA_MOVIMENTOS.map((id) => [id, 0])),
-    habilidade: ""
+    habilidade: "",
+    tiposMega: null
   };
 }
 
@@ -130,6 +146,7 @@ function normalizarDistribuicaoMega(valor) {
     base.movimentos[id] = Math.max(0, Math.trunc(Number(origem.movimentos?.[id]) || 0));
   }
   base.habilidade = String(origem.habilidade ?? "").trim();
+  base.tiposMega = normalizarTiposMega(origem.tiposMega);
   return base;
 }
 
@@ -1242,6 +1259,43 @@ const ESTILO_FICHA = `<style> :root { --pm-bg: #f3f7fb; --pm-panel: #ffffff; --p
 #app:not(.temaEscuroFicha) .pmpLealdadeAcoes strong {
   color:#1c2939!important;-webkit-text-fill-color:#1c2939!important;
 }
+
+/* V29: tipagem fixa logo abaixo de MEGA; vermelha no tema claro e branca no escuro. */
+#app .pmpTipagemLinha {
+  font-size:12px !important;
+  font-weight:900 !important;
+  line-height:1.45 !important;
+  min-height:19px !important;
+  margin:2px 0 8px !important;
+  text-align:center !important;
+  color:#bc2026 !important;
+  -webkit-text-fill-color:#bc2026 !important;
+  background:transparent !important;
+  border:0 !important;
+  opacity:1 !important;
+}
+#app.temaEscuroFicha .pmpTipagemLinha {
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  background:transparent !important;
+  opacity:1 !important;
+}
+
+/* V30: escolha opcional da tipagem durante a Mega Evolução. */
+#app .megaTiposSecao {margin-top:10px;padding:9px;border:1px solid #9ab3c8;border-radius:10px;background:#f6faff;}
+#app .megaTiposAlternar {display:block;width:100%;min-height:36px!important;padding:7px!important;font-size:11px!important;font-weight:900!important;text-align:center!important;border:1px solid #187bbc!important;border-radius:8px!important;background:#e5f2ff!important;color:#175386!important;}
+#app .megaTiposResumo {margin:6px 0;font-size:10px;font-weight:800;color:#34516b;text-align:center;overflow-wrap:anywhere;}
+#app .megaTiposEscolhas[hidden] {display:none!important;}
+#app .megaTiposEscolhas {display:grid;gap:6px;margin-top:9px;}
+#app .megaTiposLabel {font-size:9px!important;font-weight:900!important;color:#215779!important;}
+#app .megaTipoSelect {width:100%;min-width:0;min-height:38px!important;padding:7px!important;border:1px solid #187bbc!important;border-radius:8px!important;background:#fff!important;color:#17334a!important;font-size:12px!important;font-weight:800!important;}
+#app .megaTiposRestaurar {margin-top:5px;min-height:32px!important;padding:7px!important;font-size:9px!important;font-weight:900!important;border:1px solid #187bbc!important;border-radius:8px!important;}
+#app .megaTiposNota {font-size:10px!important;line-height:1.4!important;margin:0!important;color:#51687d!important;}
+#app.temaEscuroFicha .megaTiposSecao {background:#081c31!important;border-color:#169de9!important;}
+#app.temaEscuroFicha .megaTiposAlternar,#app.temaEscuroFicha .megaTiposRestaurar {background:#10334f!important;border-color:#20bfff!important;color:#fff!important;-webkit-text-fill-color:#fff!important;}
+#app.temaEscuroFicha .megaTiposResumo,#app.temaEscuroFicha .megaTiposLabel,#app.temaEscuroFicha .megaTiposNota {color:#e7f8ff!important;-webkit-text-fill-color:#e7f8ff!important;}
+#app.temaEscuroFicha .megaTipoSelect {background:#081b30!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#1faef2!important;}
+#app.temaEscuroFicha .megaTipoSelect option {background:#081b30!important;color:#fff!important;}
 </style>`;
 
 // Preferência visual do participante, separada dos metadados dos tokens.
@@ -10002,8 +10056,7 @@ app.innerHTML = `
     ${cabecalhoPokemon(token, 1)}
     ${htmlSeletorHabilidadePokemonPmp()}
     ${htmlSeletorItensPokemonPmp()}
-    <div id="pokemonEspecieAviso" aria-live="polite"
-      style="font-size:11px;font-weight:800;color:#16764d;min-height:14px;margin:0 0 6px;"></div>
+    ${htmlTipagemPokemonPmp(token)}
     <div class="statusGrid statusGridPokemon" style="
       display:flex;
       gap:12px;
@@ -12284,6 +12337,19 @@ const htmlMegaMovimentos = MEGA_MOVIMENTOS.map((id) => `
         <div style="font-size:8px;font-weight:900;color:#806b99;margin:8px 0 4px;">MOVIMENTAÇÃO</div>
         <div style="display:grid;grid-template-columns:1fr;gap:5px;">${htmlMegaMovimentos}</div>
 
+        <div class="megaTiposSecao" id="megaTiposSecao">
+          <button type="button" id="megaTiposAlternar" class="megaTiposAlternar" aria-controls="megaTiposEscolhas" aria-expanded="false">🔁 MUDANÇA DE TIPAGEM ▾</button>
+          <div class="megaTiposResumo" id="megaTiposResumo" aria-live="polite"></div>
+          <div id="megaTiposEscolhas" class="megaTiposEscolhas" hidden>
+            <label class="megaTiposLabel" for="megaTipoPrimario">TIPO 1 · OBRIGATÓRIO</label>
+            <select id="megaTipoPrimario" class="megaTipoSelect" data-no-autosave="1" aria-label="Primeiro tipo da Mega"></select>
+            <label class="megaTiposLabel" for="megaTipoSecundario">TIPO 2 · OPCIONAL</label>
+            <select id="megaTipoSecundario" class="megaTipoSelect" data-no-autosave="1" aria-label="Segundo tipo da Mega"></select>
+            <button type="button" id="megaTiposRestaurar" class="megaTiposRestaurar">↺ USAR TIPAGEM NORMAL</button>
+            <p class="megaTiposNota">O tipo 2 pode ficar em Nenhum. A mudança aparece na ficha somente durante a Mega Evolução.</p>
+          </div>
+        </div>
+
         <div style="font-size:9px;font-weight:900;color:#48b7ed;margin:8px 0 4px;">HABILIDADE PASSIVA DA MEGA</div>
         <input id="megaHabilidadeNova" type="hidden" value="${esc(megaDistribuicaoInicial.habilidade)}" data-no-autosave="1">
         <button id="megaHabilidadeAbrir" type="button" class="megaHabilidadeAbrir" aria-label="Pesquisar habilidade da Mega">🔎 Habilidade</button>
@@ -12386,6 +12452,7 @@ const textoMegaPontos = document.querySelector("#megaPontosTexto");
 const campoMegaHabilidade = document.querySelector("#megaHabilidadeNova");
 const textoMegaConfigSalva = document.querySelector("#megaConfigSalvaTexto");
 let distribuicaoMegaEdicao = normalizarDistribuicaoMega(megaDistribuicaoInicial);
+let atualizarTiposEditorMega = () => {};
 let temporizadorSalvarMega = null;
 let tokensMegaDisponiveis = [];
 
@@ -12465,6 +12532,67 @@ document.querySelectorAll(".megaAjuste").forEach((botao) => {
     programarSalvarEditorMega(80);
   });
 });
+
+// V30 - Tipos opcionais da forma Mega. Tipo 2="" significa Mega de um único tipo.
+{
+  const alternar = document.getElementById('megaTiposAlternar');
+  const escolhas = document.getElementById('megaTiposEscolhas');
+  const primario = document.getElementById('megaTipoPrimario');
+  const secundario = document.getElementById('megaTipoSecundario');
+  const restaurar = document.getElementById('megaTiposRestaurar');
+  const resumo = document.getElementById('megaTiposResumo');
+  const tiposNormais = tiposDaEspeciePokemonPmp(token);
+  const rotulo = (tipo) => PMP_TIPOS_PTBR[tipo] || tipo;
+  const opcoes = (valor, incluirNenhum=false) =>
+    (incluirNenhum ? '<option value="">Nenhum — Mega de um tipo só</option>' : '') +
+    MEGA_TIPOS_VALIDOS.map(tipo=>`<option value="${tipo}" ${valor===tipo?'selected':''}>${esc(rotulo(tipo))}</option>`).join('');
+  const atualizarTiposEditor = () => {
+    const tipos=normalizarTiposMega(distribuicaoMegaEdicao.tiposMega);
+    if (primario) {
+      primario.innerHTML=opcoes(tipos?.[0] || tiposNormais[0] || 'Normal');
+      primario.value=tipos?.[0] || tiposNormais[0] || 'Normal';
+    }
+    if (secundario) {
+      secundario.innerHTML=opcoes(tipos?.[1] || '',true);
+      secundario.value=tipos?.[1] || '';
+      // Não é permitido escolher o mesmo tipo duas vezes.
+      [...secundario.options].forEach(opcao=>{
+        opcao.disabled=!!opcao.value && opcao.value===primario.value;
+      });
+    }
+    if (resumo) resumo.textContent=tipos
+      ? `Mega configurada: ${tipos.map(rotulo).join(' • ')}`
+      : `Sem alteração · ${tiposNormais.map(rotulo).join(' • ') || 'Escolha uma espécie'}`;
+  };
+  if ([alternar,escolhas,primario,secundario,restaurar,resumo].every(Boolean)) {
+    atualizarTiposEditorMega=atualizarTiposEditor;
+    atualizarTiposEditor();
+    alternar.addEventListener('click',()=>{
+      const expandir=escolhas.hidden;
+      escolhas.hidden=!expandir;
+      alternar.setAttribute('aria-expanded',String(expandir));
+      alternar.textContent=`🔁 MUDANÇA DE TIPAGEM ${expandir?'▴':'▾'}`;
+    });
+    const salvarTipos=()=>{
+      let primeiro=primario.value;
+      const segundo=secundario.value;
+      if (!MEGA_TIPOS_VALIDOS.includes(primeiro)) return;
+      distribuicaoMegaEdicao.tiposMega=normalizarTiposMega([primeiro,segundo]);
+      atualizarTiposEditor();
+      programarSalvarEditorMega(120);
+    };
+    primario.addEventListener('change',()=>{
+      if (secundario.value===primario.value) secundario.value='';
+      salvarTipos();
+    });
+    secundario.addEventListener('change',salvarTipos);
+    restaurar.addEventListener('click',()=>{
+      distribuicaoMegaEdicao.tiposMega=null;
+      atualizarTiposEditor();
+      programarSalvarEditorMega(100);
+    });
+  }
+}
 
 // A habilidade da Mega só pode ser escolhida no catálogo original, sem texto livre.
 if (campoMegaHabilidade) {
@@ -12634,6 +12762,7 @@ if (botaoDefinirMega && seletorMega) {
         textoReferenciaMega.textContent = `Mega definida: ${config.referenciaNome || configBase.referenciaNome || referencia.name || "Personagem"}`;
       }
       distribuicaoMegaEdicao = normalizarDistribuicaoMega(config.distribuicao);
+      atualizarTiposEditorMega();
       if (campoMegaHabilidade) campoMegaHabilidade.value = distribuicaoMegaEdicao.habilidade;
       const nomeMegaExibido = document.getElementById('megaHabilidadeNome');
       if (nomeMegaExibido) nomeMegaExibido.textContent = distribuicaoMegaEdicao.habilidade ? `${distribuicaoMegaEdicao.habilidade} ▾` : 'Nenhuma habilidade escolhida ▾';
@@ -15084,6 +15213,36 @@ const META_POKEMON_ESPECIE = `${PREFIX}/pokemon-especie`;
 const POKEDEX_ATRIBUTOS_PMP = Object.freeze(['for','des','con','int','sab','car']);
 const POKEDEX_ESPECIES_POR_NOME = new Map(POKEDEX_ESPECIES_PMP.map((r) => [r[0], r]));
 
+// V29: Tipos oficiais do banco PokédexPMP, emparelhados pelo nome exato da espécie.
+// Esta informação é apenas exibição: a Nature continua alterando status normalmente.
+const PMP_TIPOS_POR_ESPECIE = Object.freeze({"Bulbasaur":["Grass","Poison"],"Ivysaur":["Grass","Poison"],"Venusaur":["Grass","Poison"],"Charmander":["Fire"],"Charmeleon":["Fire"],"Charizard":["Fire","Flying"],"Squirtle":["Water"],"Wartortle":["Water"],"Blastoise":["Water"],"Caterpie":["Bug"],"Metapod":["Bug"],"Butterfree":["Bug","Flying"],"Weedle":["Bug","Poison"],"Kakuna":["Bug","Poison"],"Beedrill":["Bug","Poison"],"Pidgey":["Normal","Flying"],"Pidgeotto":["Normal","Flying"],"Pidgeot":["Normal","Flying"],"Rattata":["Normal"],"Raticate":["Normal"],"Spearow":["Normal","Flying"],"Fearow":["Normal","Flying"],"Ekans":["Poison"],"Arbok":["Poison"],"Pikachu":["Electric"],"Raichu":["Electric"],"Sandshrew":["Ground"],"Sandslash":["Ground"],"Nidoran Femea":["Poison"],"Nidorina":["Poison"],"Nidoqueen":["Poison","Ground"],"Nidoran Macho":["Poison"],"Nidorino":["Poison"],"Nidoking":["Poison","Ground"],"Clefairy":["Fairy"],"Clefable":["Fairy"],"Vulpix":["Fire"],"Ninetales":["Fire"],"Jigglypuff":["Normal","Fairy"],"Wigglytuff":["Normal","Fairy"],"Zubat":["Poison","Flying"],"Golbat":["Poison","Flying"],"Oddish":["Grass","Poison"],"Gloom":["Grass","Poison"],"Vileplume":["Grass","Poison"],"Paras":["Bug","Grass"],"Parasect":["Bug","Grass"],"Venonat":["Bug","Poison"],"Venomoth":["Bug","Poison"],"Diglett":["Ground"],"Dugtrio":["Ground"],"Meowth":["Normal"],"Persian":["Normal"],"Psyduck":["Water"],"Golduck":["Water"],"Mankey":["Fighting"],"Primeape":["Fighting"],"Growlithe":["Fire"],"Arcanine":["Fire"],"Poliwag":["Water"],"Poliwhirl":["Water"],"Poliwrath":["Water","Fighting"],"Abra":["Psychic"],"Kadabra":["Psychic"],"Alakazam":["Psychic"],"Machop":["Fighting"],"Machoke":["Fighting"],"Machamp":["Fighting"],"Bellsprout":["Grass","Poison"],"Weepinbell":["Grass","Poison"],"Victreebel":["Grass","Poison"],"Tentacool":["Water","Poison"],"Tentacruel":["Water","Poison"],"Geodude":["Rock","Ground"],"Graveler":["Rock","Ground"],"Golem":["Rock","Ground"],"Ponyta":["Fire"],"Rapidash":["Fire"],"Slowpoke":["Water","Psychic"],"Slowbro":["Water","Psychic"],"Magnemite":["Electric","Steel"],"Magneton":["Electric","Steel"],"Farfetch'd":["Normal","Flying"],"Farfetchd":["Normal","Flying"],"Doduo":["Normal","Flying"],"Dodrio":["Normal","Flying"],"Seel":["Water"],"Dewgong":["Water","Ice"],"Grimer":["Poison"],"Muk":["Poison"],"Shellder":["Water"],"Cloyster":["Water","Ice"],"Gastly":["Ghost","Poison"],"Haunter":["Ghost","Poison"],"Gengar":["Ghost","Poison"],"Onix":["Rock","Ground"],"Drowzee":["Psychic"],"Hypno":["Psychic"],"Krabby":["Water"],"Kingler":["Water"],"Voltorb":["Electric"],"Electrode":["Electric"],"Exeggcute":["Grass","Psychic"],"Exeggutor":["Grass","Psychic"],"Cubone":["Ground"],"Marowak":["Ground"],"Hitmonlee":["Fighting"],"Hitmonchan":["Fighting"],"Lickitung":["Normal"],"Koffing":["Poison"],"Weezing":["Poison"],"Rhyhorn":["Ground","Rock"],"Rhydon":["Ground","Rock"],"Chansey":["Normal"],"Tangela":["Grass"],"Kangaskhan":["Normal"],"Horsea":["Water"],"Seadra":["Water"],"Goldeen":["Water"],"Seaking":["Water"],"Staryu":["Water"],"Starmie":["Water","Psychic"],"Mr. Mime":["Psychic","Fairy"],"Scyther":["Bug","Flying"],"Jynx":["Ice","Psychic"],"Electabuzz":["Electric"],"Magmar":["Fire"],"Pinsir":["Bug"],"Tauros":["Normal"],"Magikarp":["Water"],"Gyarados":["Water","Flying"],"Lapras":["Water","Ice"],"Ditto":["Normal"],"Eevee":["Normal"],"Vaporeon":["Water"],"Jolteon":["Electric"],"Flareon":["Fire"],"Porygon":["Normal"],"Omanyte":["Rock","Water"],"Omastar":["Rock","Water"],"Kabuto":["Rock","Water"],"Kabutops":["Rock","Water"],"Aerodactyl":["Rock","Flying"],"Snorlax":["Normal"],"Articuno":["Ice","Flying"],"Zapdos":["Electric","Flying"],"Moltres":["Fire","Flying"],"Dratini":["Dragon"],"Dragonair":["Dragon"],"Dragonite":["Dragon","Flying"],"Mewtwo":["Psychic"],"Mew":["Psychic"],"Chikorita":["Grass"],"Bayleef":["Grass"],"Meganium":["Grass"],"Cyndaquil":["Fire"],"Quilava":["Fire"],"Typhlosion":["Fire"],"Totodile":["Water"],"Croconaw":["Water"],"Feraligatr":["Water"],"Sentret":["Normal"],"Furret":["Normal"],"Hoothoot":["Normal","Flying"],"Noctowl":["Normal","Flying"],"Ledyba":["Bug","Flying"],"Ledian":["Bug","Flying"],"Spinarak":["Bug","Poison"],"Ariados":["Bug","Poison"],"Crobat":["Poison","Flying"],"Chinchou":["Water","Electric"],"Lanturn":["Water","Electric"],"Pichu":["Electric"],"Cleffa":["Fairy"],"Igglybuff":["Normal","Fairy"],"Togepi":["Fairy"],"Togetic":["Fairy","Flying"],"Natu":["Psychic","Flying"],"Xatu":["Psychic","Flying"],"Mareep":["Electric"],"Flaaffy":["Electric"],"Ampharos":["Electric"],"Bellossom":["Grass"],"Marill":["Water","Fairy"],"Azumarill":["Water","Fairy"],"Sudowoodo":["Rock"],"Politoed":["Water"],"Hoppip":["Grass","Flying"],"Skiploom":["Grass","Flying"],"Jumpluff":["Grass","Flying"],"Aipom":["Normal"],"Sunkern":["Grass"],"Sunflora":["Grass"],"Yanma":["Bug","Flying"],"Wooper":["Water","Ground"],"Quagsire":["Water","Ground"],"Espeon":["Psychic"],"Umbreon":["Dark"],"Murkrow":["Dark","Flying"],"Slowking":["Water","Psychic"],"Misdreavus":["Ghost"],"Unown":["Psychic"],"Wobbuffet":["Psychic"],"Girafarig":["Normal","Psychic"],"Pineco":["Bug"],"Forretress":["Bug","Steel"],"Dunsparce":["Normal"],"Gligar":["Ground","Flying"],"Steelix":["Steel","Ground"],"Snubbull":["Fairy"],"Granbull":["Fairy"],"Qwilfish":["Water","Poison"],"Scizor":["Bug","Steel"],"Shuckle":["Bug","Rock"],"Heracross":["Bug","Fighting"],"Sneasel":["Dark","Ice"],"Teddiursa":["Normal"],"Ursaring":["Normal"],"Slugma":["Fire"],"Magcargo":["Fire","Rock"],"Swinub":["Ice","Ground"],"Piloswine":["Ice","Ground"],"Corsola":["Water","Rock"],"Remoraid":["Water"],"Octillery":["Water"],"Delibird":["Ice","Flying"],"Mantine":["Water","Flying"],"Skarmory":["Steel","Flying"],"Houndour":["Dark","Fire"],"Houndoom":["Dark","Fire"],"Kingdra":["Water","Dragon"],"Phanpy":["Ground"],"Donphan":["Ground"],"Porygon2":["Normal"],"Stantler":["Normal"],"Smeargle":["Normal"],"Tyrogue":["Fighting"],"Hitmontop":["Fighting"],"Smoochum":["Ice","Psychic"],"Elekid":["Electric"],"Magby":["Fire"],"Miltank":["Normal"],"Blissey":["Normal"],"Raikou":["Electric"],"Entei":["Fire"],"Suicune":["Water"],"Larvitar":["Rock","Ground"],"Pupitar":["Rock","Ground"],"Tyranitar":["Rock","Dark"],"Lugia":["Psychic","Flying"],"Ho-oh":["Fire","Flying"],"Celebi":["Psychic","Grass"],"Treecko":["Grass"],"Grovyle":["Grass"],"Sceptile":["Grass"],"Torchic":["Fire"],"Combusken":["Fire","Fighting"],"Blaziken":["Fire","Fighting"],"Mudkip":["Water"],"Marshtomp":["Water","Ground"],"Swampert":["Water","Ground"],"Poochyena":["Dark"],"Mightyena":["Dark"],"Zigzagoon":["Normal"],"Linoone":["Normal"],"Wurmple":["Bug"],"Silcoon":["Bug"],"Beautifly":["Bug","Flying"],"Cascoon":["Bug"],"Dustox":["Bug","Poison"],"Lotad":["Water","Grass"],"Lombre":["Water","Grass"],"Ludicolo":["Water","Grass"],"Seedot":["Grass"],"Nuzleaf":["Grass","Dark"],"Shiftry":["Grass","Dark"],"Taillow":["Normal","Flying"],"Swellow":["Normal","Flying"],"Wingull":["Water","Flying"],"Pelipper":["Water","Flying"],"Ralts":["Psychic","Fairy"],"Kirlia":["Psychic","Fairy"],"Gardevoir":["Psychic","Fairy"],"Surskit":["Bug","Water"],"Masquerain":["Bug","Flying"],"Shroomish":["Grass"],"Breloom":["Grass","Fighting"],"Slakoth":["Normal"],"Vigoroth":["Normal"],"Slaking":["Normal"],"Nincada":["Bug","Ground"],"Ninjask":["Bug","Flying"],"Shedinja":["Bug","Ghost"],"Whismur":["Normal"],"Loudred":["Normal"],"Exploud":["Normal"],"Makuhita":["Fighting"],"Hariyama":["Fighting"],"Azurill":["Normal","Fairy"],"Nosepass":["Rock"],"Skitty":["Normal"],"Delcatty":["Normal"],"Sableye":["Dark","Ghost"],"Mawile":["Steel","Fairy"],"Aron":["Steel","Rock"],"Lairon":["Steel","Rock"],"Aggron":["Steel","Rock"],"Meditite":["Fighting","Psychic"],"Medicham":["Fighting","Psychic"],"Electrike":["Electric"],"Manectric":["Electric"],"Plusle":["Electric"],"Minun":["Electric"],"Volbeat":["Bug"],"Illumise":["Bug"],"Roselia":["Grass","Poison"],"Gulpin":["Poison"],"Swalot":["Poison"],"Carvanha":["Water","Dark"],"Sharpedo":["Water","Dark"],"Wailmer":["Water"],"Wailord":["Water"],"Numel":["Fire","Ground"],"Camerupt":["Fire","Ground"],"Torkoal":["Fire"],"Spoink":["Psychic"],"Grumpig":["Psychic"],"Spinda":["Normal"],"Trapinch":["Ground"],"Vibrava":["Ground","Dragon"],"Flygon":["Ground","Dragon"],"Cacnea":["Grass"],"Cacturne":["Grass","Dark"],"Swablu":["Normal","Flying"],"Altaria":["Dragon","Flying"],"Zangoose":["Normal"],"Seviper":["Poison"],"Lunatone":["Rock","Psychic"],"Solrock":["Rock","Psychic"],"Barboach":["Water","Ground"],"Whiscash":["Water","Ground"],"Corphish":["Water"],"Crawdaunt":["Water","Dark"],"Baltoy":["Ground","Psychic"],"Claydol":["Ground","Psychic"],"Lileep":["Rock","Grass"],"Cradily":["Rock","Grass"],"Anorith":["Rock","Bug"],"Armaldo":["Rock","Bug"],"Feebas":["Water"],"Milotic":["Water"],"Castform":["Normal"],"Kecleon":["Normal"],"Shuppet":["Ghost"],"Banette":["Ghost"],"Duskull":["Ghost"],"Dusclops":["Ghost"],"Tropius":["Grass","Flying"],"Chimecho":["Psychic"],"Absol":["Dark"],"Wynaut":["Psychic"],"Snorunt":["Ice"],"Glalie":["Ice"],"Spheal":["Ice","Water"],"Sealeo":["Ice","Water"],"Walrein":["Ice","Water"],"Clamperl":["Water"],"Huntail":["Water"],"Gorebyss":["Water"],"Relicanth":["Water","Rock"],"Luvdisc":["Water"],"Bagon":["Dragon"],"Shelgon":["Dragon"],"Salamence":["Dragon","Flying"],"Beldum":["Steel","Psychic"],"Metang":["Steel","Psychic"],"Metagross":["Steel","Psychic"],"Regirock":["Rock"],"Regice":["Ice"],"Registeel":["Steel"],"Latias":["Dragon","Psychic"],"Latios":["Dragon","Psychic"],"Kyogre":["Water"],"Groudon":["Ground"],"Rayquaza":["Dragon","Flying"],"Jirachi":["Steel","Psychic"],"Deoxys":["Psychic"],"Turtwig":["Grass"],"Grotle":["Grass"],"Torterra":["Grass","Ground"],"Chimchar":["Fire"],"Monferno":["Fire","Fighting"],"Infernape":["Fire","Fighting"],"Piplup":["Water"],"Prinplup":["Water"],"Empoleon":["Water","Steel"],"Starly":["Normal","Flying"],"Staravia":["Normal","Flying"],"Staraptor":["Normal","Flying"],"Bidoof":["Normal"],"Bibarel":["Normal","Water"],"Kricketot":["Bug"],"Kricketune":["Bug"],"Shinx":["Electric"],"Luxio":["Electric"],"Luxray":["Electric"],"Budew":["Grass","Poison"],"Roserade":["Grass","Poison"],"Cranidos":["Rock"],"Rampardos":["Rock"],"Shieldon":["Rock","Steel"],"Bastiodon":["Rock","Steel"],"Burmy":["Bug"],"Wormadam":["Bug","Grass"],"Mothim":["Bug","Flying"],"Combee":["Bug","Flying"],"Vespiquen":["Bug","Flying"],"Pachirisu":["Electric"],"Buizel":["Water"],"Floatzel":["Water"],"Cherubi":["Grass"],"Cherrim":["Grass"],"Shellos":["Water"],"Gastrodon":["Water","Ground"],"Ambipom":["Normal"],"Drifloon":["Ghost","Flying"],"Drifblim":["Ghost","Flying"],"Buneary":["Normal"],"Lopunny":["Normal"],"Mismagius":["Ghost"],"Honchkrow":["Dark","Flying"],"Glameow":["Normal"],"Purugly":["Normal"],"Chingling":["Psychic"],"Stunky":["Poison","Dark"],"Skuntank":["Poison","Dark"],"Bronzor":["Steel","Psychic"],"Bronzong":["Steel","Psychic"],"Bonsly":["Rock"],"Mime Jr":["Psychic","Fairy"],"Happiny":["Normal"],"Chatot":["Normal","Flying"],"Spiritomb":["Ghost","Dark"],"Gible":["Dragon","Ground"],"Gabite":["Dragon","Ground"],"Garchomp":["Dragon","Ground"],"Munchlax":["Normal"],"Riolu":["Fighting"],"Lucario":["Fighting","Steel"],"Hippopotas":["Ground"],"Hippowdon":["Ground"],"Skorupi":["Poison","Bug"],"Drapion":["Poison","Dark"],"Croagunk":["Poison","Fighting"],"Toxicroak":["Poison","Fighting"],"Carnivine":["Grass"],"Finneon":["Water"],"Lumineon":["Water"],"Mantyke":["Water","Flying"],"Snover":["Grass","Ice"],"Abomasnow":["Grass","Ice"],"Weavile":["Dark","Ice"],"Magnezone":["Electric","Steel"],"Lickilicky":["Normal"],"Rhyperior":["Ground","Rock"],"Tangrowth":["Grass"],"Electivire":["Electric"],"Magmortar":["Fire"],"Togekiss":["Fairy","Flying"],"Yanmega":["Bug","Flying"],"Leafeon":["Grass"],"Glaceon":["Ice"],"Gliscor":["Ground","Flying"],"Mamoswine":["Ice","Ground"],"Porygon-Z":["Normal"],"Gallade":["Psychic","Fighting"],"Probopass":["Rock","Steel"],"Dusknoir":["Ghost"],"Froslass":["Ice","Ghost"],"Rotom":["Electric","Ghost"],"Uxie":["Psychic"],"Mesprit":["Psychic"],"Azelf":["Psychic"],"Dialga":["Steel","Dragon"],"Palkia":["Water","Dragon"],"Heatran":["Fire","Steel"],"Regigigas":["Normal"],"Giratina":["Ghost","Dragon"],"Cresselia":["Psychic"],"Phione":["Water"],"Manaphy":["Water"],"Darkrai":["Dark"],"Shaymin":["Grass"],"Arceus":["Normal"],"Victini":["Psychic","Fire"],"Snivy":["Grass"],"Servine":["Grass"],"Serperior":["Grass"],"Tepig":["Fire"],"Pignite":["Fire","Fighting"],"Emboar":["Fire","Fighting"],"Oshawott":["Water"],"Dewott":["Water"],"Samurott":["Water"],"Patrat":["Normal"],"Watchog":["Normal"],"Lillipup":["Normal"],"Herdier":["Normal"],"Stoutland":["Normal"],"Purrloin":["Dark"],"Liepard":["Dark"],"Pansage":["Grass"],"Simisage":["Grass"],"Pansear":["Fire"],"Simisear":["Fire"],"Panpour":["Water"],"Simipour":["Water"],"Munna":["Psychic"],"Musharna":["Psychic"],"Pidove":["Normal","Flying"],"Tranquill":["Normal","Flying"],"Unfezant":["Normal","Flying"],"Blitzle":["Electric"],"Zebstrika":["Electric"],"Roggenrola":["Rock"],"Boldore":["Rock"],"Gigalith":["Rock"],"Woobat":["Psychic","Flying"],"Swoobat":["Psychic","Flying"],"Drilbur":["Ground"],"Excadrill":["Ground","Steel"],"Audino":["Normal"],"Timburr":["Fighting"],"Gurdurr":["Fighting"],"Conkeldurr":["Fighting"],"Tympole":["Water"],"Palpitoad":["Water","Ground"],"Seismitoad":["Water","Ground"],"Throh":["Fighting"],"Sawk":["Fighting"],"Sewaddle":["Bug","Grass"],"Swadloon":["Bug","Grass"],"Leavanny":["Bug","Grass"],"Venipede":["Bug","Poison"],"Whirlipede":["Bug","Poison"],"Scolipede":["Bug","Poison"],"Cottonee":["Grass","Fairy"],"Whimsicott":["Grass","Fairy"],"Petilil":["Grass"],"Lilligant":["Grass"],"Basculin":["Water"],"Sandile":["Ground","Dark"],"Krokorok":["Ground","Dark"],"Krookodile":["Ground","Dark"],"Darumaka":["Fire"],"Darmanitan":["Fire"],"Maractus":["Grass"],"Dwebble":["Bug","Rock"],"Crustle":["Bug","Rock"],"Scraggy":["Dark","Fighting"],"Scrafty":["Dark","Fighting"],"Sigilyph":["Psychic","Flying"],"Yamask":["Ghost"],"Cofagrigus":["Ghost"],"Tirtouga":["Water","Rock"],"Carracosta":["Water","Rock"],"Archen":["Rock","Flying"],"Archeops":["Rock","Flying"],"Trubbish":["Poison"],"Garbodor":["Poison"],"Zorua":["Dark"],"Zoroark":["Dark"],"Minccino":["Normal"],"Cinccino":["Normal"],"Gothita":["Psychic"],"Gothorita":["Psychic"],"Gothitelle":["Psychic"],"Solosis":["Psychic"],"Duosion":["Psychic"],"Reuniclus":["Psychic"],"Ducklett":["Water","Flying"],"Swanna":["Water","Flying"],"Vanillite":["Ice"],"Vanillish":["Ice"],"Vanilluxe":["Ice"],"Deerling":["Normal","Grass"],"Sawsbuck":["Normal","Grass"],"Emolga":["Electric","Flying"],"Karrablast":["Bug"],"Escavalier":["Bug","Steel"],"Foongus":["Grass","Poison"],"Amoonguss":["Grass","Poison"],"Frillish":["Water","Ghost"],"Jellicent":["Water","Ghost"],"Alomomola":["Water"],"Joltik":["Bug","Electric"],"Galvantula":["Bug","Electric"],"Ferroseed":["Grass","Steel"],"Ferrothorn":["Grass","Steel"],"Klink":["Steel"],"Klang":["Steel"],"Klinklang":["Steel"],"Tynamo":["Electric"],"Eelektrik":["Electric"],"Eelektross":["Electric"],"Elgyem":["Psychic"],"Beheeyem":["Psychic"],"Litwick":["Ghost","Fire"],"Lampent":["Ghost","Fire"],"Chandelure":["Ghost","Fire"],"Axew":["Dragon"],"Fraxure":["Dragon"],"Haxorus":["Dragon"],"Cubchoo":["Ice"],"Beartic":["Ice"],"Cryogonal":["Ice"],"Shelmet":["Bug"],"Accelgor":["Bug"],"Stunfisk":["Ground","Electric"],"Mienfoo":["Fighting"],"Mienshao":["Fighting"],"Druddigon":["Dragon"],"Golett":["Ground","Ghost"],"Golurk":["Ground","Ghost"],"Pawniard":["Dark","Steel"],"Bisharp":["Dark","Steel"],"Bouffalant":["Normal"],"Rufflet":["Normal","Flying"],"Braviary":["Normal","Flying"],"Vullaby":["Dark","Flying"],"Mandibuzz":["Dark","Flying"],"Heatmor":["Fire"],"Durant":["Bug","Steel"],"Deino":["Dark","Dragon"],"Zweilous":["Dark","Dragon"],"Hydreigon":["Dark","Dragon"],"Larvesta":["Bug","Fire"],"Volcarona":["Bug","Fire"],"Cobalion":["Steel","Fighting"],"Terrakion":["Rock","Fighting"],"Virizion":["Grass","Fighting"],"Tornadus":["Flying"],"Thundurus":["Electric","Flying"],"Reshiram":["Dragon","Fire"],"Zekrom":["Dragon","Electric"],"Landorus":["Ground","Flying"],"Kyurem":["Dragon","Ice"],"Keldeo":["Water","Fighting"],"Meloetta":["Normal","Psychic"],"Genesect":["Bug","Steel"],"Chespin":["Grass"],"Quilladin":["Grass"],"Chesnaught":["Grass","Fighting"],"Fennekin":["Fire"],"Braixen":["Fire"],"Delphox":["Fire","Psychic"],"Froakie":["Water"],"Frogadier":["Water"],"Greninja":["Water","Dark"],"Bunnelby":["Normal"],"Diggersby":["Normal","Ground"],"Fletchling":["Normal","Flying"],"Fletchinder":["Fire","Flying"],"Talonflame":["Fire","Flying"],"Scatterbug":["Bug"],"Spewpa":["Bug"],"Vivillon":["Bug","Flying"],"Litleo":["Fire","Normal"],"Pyroar":["Fire","Normal"],"Flabebe":["Fairy"],"Floette":["Fairy"],"Florges":["Fairy"],"Skiddo":["Grass"],"Gogoat":["Grass"],"Pancham":["Fighting"],"Pangoro":["Fighting","Dark"],"Furfrou":["Normal"],"Espurr":["Psychic"],"Meowstic":["Psychic"],"Honedge":["Steel","Ghost"],"Doublade":["Steel","Ghost"],"Aegislash":["Steel","Ghost"],"Spritzee":["Fairy"],"Aromatisse":["Fairy"],"Swirlix":["Fairy"],"Slurpuff":["Fairy"],"Inkay":["Dark","Psychic"],"Malamar":["Dark","Psychic"],"Binacle":["Rock","Water"],"Barbaracle":["Rock","Water"],"Skrelp":["Poison","Water"],"Dragalge":["Poison","Dragon"],"Clauncher":["Water"],"Clawitzer":["Water"],"Helioptile":["Electric","Normal"],"Heliolisk":["Electric","Normal"],"Tyrunt":["Rock","Dragon"],"Tyrantrum":["Rock","Dragon"],"Amaura":["Rock","Ice"],"Aurorus":["Rock","Ice"],"Sylveon":["Fairy"],"Hawlucha":["Fighting","Flying"],"Dedenne":["Electric","Fairy"],"Carbink":["Rock","Fairy"],"Goomy":["Dragon"],"Sliggoo":["Dragon"],"Goodra":["Dragon"],"Klefki":["Steel","Fairy"],"Phantump":["Ghost","Grass"],"Trevenant":["Ghost","Grass"],"Pumpkaboo":["Ghost","Grass"],"Gourgeist":["Ghost","Grass"],"Bergmite":["Ice"],"Avalugg":["Ice"],"Noibat":["Flying","Dragon"],"Noivern":["Flying","Dragon"],"Xerneas":["Fairy"],"Yveltal":["Dark","Flying"],"Zygarde":["Dragon","Ground"],"Diancie":["Rock","Fairy"],"Hoopa":["Psychic","Ghost"],"Volcanion":["Fire","Water"],"Rowlet":["Grass","Flying"],"Dartrix":["Grass","Flying"],"Decidueye":["Grass","Ghost"],"Litten":["Fire"],"Torracat":["Fire"],"Incineroar":["Fire","Dark"],"Popplio":["Water"],"Brionne":["Water"],"Primarina":["Water","Fairy"],"Pikipek":["Normal","Flying"],"Trumbeak":["Normal","Flying"],"Toucannon":["Normal","Flying"],"Yungoos":["Normal"],"Gumshoos":["Normal"],"Grubbin":["Bug"],"Charjabug":["Bug","Electric"],"Vikavolt":["Bug","Electric"],"Crabrawler":["Fighting"],"Crabominable":["Fighting","Ice"],"Oricorio":["Fire","Flying"],"Cutiefly":["Bug","Fairy"],"Ribombee":["Bug","Fairy"],"Rockruff":["Rock"],"Lycanroc":["Rock"],"Wishiwashi":["Water"],"Mareanie":["Poison","Water"],"Toxapex":["Poison","Water"],"Mudbray":["Ground"],"Mudsdale":["Ground"],"Dewpider":["Water","Bug"],"Araquanid":["Water","Bug"],"Fomantis":["Grass"],"Lurantis":["Grass"],"Morelull":["Grass","Fairy"],"Shiinotic":["Grass","Fairy"],"Salandit":["Poison","Fire"],"Salazzle":["Poison","Fire"],"Stufful":["Normal","Fighting"],"Bewear":["Normal","Fighting"],"Bounsweet":["Grass"],"Steenee":["Grass"],"Tsareena":["Grass"],"Comfey":["Fairy"],"Oranguru":["Normal","Psychic"],"Passimian":["Fighting"],"Wimpod":["Bug","Water"],"Golisopod":["Bug","Water"],"Sandygast":["Ghost","Ground"],"Palossand":["Ghost","Ground"],"Pyukumuku":["Water"],"Type Null":["Normal"],"Silvally":["Normal"],"Minior":["Rock","Flying"],"Komala":["Normal"],"Turtonator":["Fire","Dragon"],"Togedemaru":["Electric","Steel"],"Mimikyu":["Ghost","Fairy"],"Bruxish":["Water","Psychic"],"Drampa":["Normal","Dragon"],"Dhelmise":["Ghost","Grass"],"Jangmo-o":["Dragon"],"Hakamo-o":["Dragon","Fighting"],"Kommo-o":["Dragon","Fighting"],"Tapu Koko":["Electric","Fairy"],"Tapu Lele":["Psychic","Fairy"],"Tapu Bulu":["Grass","Fairy"],"Tapu Fini":["Water","Fairy"],"Cosmog":["Psychic"],"Cosmoem":["Psychic"],"Solgaleo":["Psychic","Steel"],"Lunala":["Psychic","Ghost"],"Nihilego":["Rock","Poison"],"Buzzwole":["Bug","Fighting"],"Pheromosa":["Bug","Fighting"],"Xurkitree":["Electric"],"Celesteela":["Steel","Flying"],"Kartana":["Grass","Steel"],"Guzzlord":["Dark","Dragon"],"Necrozma":["Psychic"],"Magearna":["Steel","Fairy"],"Marshadow":["Fighting","Ghost"],"Poipole":["Poison"],"Naganadel":["Poison","Dragon"],"Stakataka":["Rock","Steel"],"Blacephalon":["Fire","Ghost"],"Zeraora":["Electric"],"Meltan":["Steel"],"Melmetal":["Steel"],"Grookey":["Grass"],"Thwackey":["Grass"],"Rillaboom":["Grass"],"Scorbunny":["Fire"],"Raboot":["Fire"],"Cinderace":["Fire"],"Sobble":["Water"],"Drizzile":["Water"],"Inteleon":["Water"],"Skwovet":["Normal"],"Greedent":["Normal"],"Rookidee":["Flying"],"Corvisquire":["Flying"],"Corviknight":["Flying","Steel"],"Blipbug":["Bug"],"Dottler":["Bug","Psychic"],"Orbeetle":["Bug","Psychic"],"Nickit":["Dark"],"Thievul":["Dark"],"Gossifleur":["Grass"],"Eldegoss":["Grass"],"Wooloo":["Normal"],"Dubwool":["Normal"],"Chewtle":["Water"],"Drednaw":["Water","Rock"],"Yamper":["Electric"],"Boltund":["Electric"],"Rolycoly":["Rock"],"Carkol":["Rock","Fire"],"Coalossal":["Rock","Fire"],"Applin":["Grass","Dragon"],"Flapple":["Grass","Dragon"],"Appletun":["Grass","Dragon"],"Silicobra":["Ground"],"Sandaconda":["Ground"],"Cramorant":["Flying","Water"],"Arrokuda":["Water"],"Barraskewda":["Water"],"Toxel":["Electric","Poison"],"Toxtricity":["Electric","Poison"],"Sizzlipede":["Fire","Bug"],"Centiskorch":["Fire","Bug"],"Clobbopus":["Fighting"],"Grapploct":["Fighting"],"Sinistea":["Ghost"],"Polteageist":["Ghost"],"Hatenna":["Psychic"],"Hattrem":["Psychic"],"Hatterene":["Psychic","Fairy"],"Impidimp":["Dark","Fairy"],"Morgrem":["Dark","Fairy"],"Grimmsnarl":["Dark","Fairy"],"Obstagoon":["Dark","Normal"],"Perrserker":["Steel"],"Cursola":["Ghost"],"Sirfetchd":["Fighting"],"Mr. Rime":["Ice","Psychic"],"Runerigus":["Ground","Ghost"],"Milcery":["Fairy"],"Alcremie":["Fairy"],"Falinks":["Fighting"],"Pincurchin":["Electric"],"Snom":["Ice","Bug"],"Frosmoth":["Ice","Bug"],"Stonjourner":["Rock"],"Eiscue":["Ice"],"Indeedee":["Psychic","Normal"],"Morpeko":["Electric","Dark"],"Cufant":["Steel"],"Copperajah":["Steel"],"Dracozolt":["Electric","Dragon"],"Arctozolt":["Electric","Ice"],"Dracovish":["Water","Dragon"],"Arctovish":["Water","Ice"],"Duraludon":["Steel","Dragon"],"Dreepy":["Dragon","Ghost"],"Drakloak":["Dragon","Ghost"],"Dragapult":["Dragon","Ghost"],"Zacian":["Fairy"],"Zamazenta":["Fighting"],"Eternatus":["Poison","Dragon"],"Kubfu":["Fighting"],"Urshifu":["Fighting","Dark"],"Zarude":["Dark","Grass"],"Regieleki":["Electric"],"Regidrago":["Dragon"],"Glastrier":["Ice"],"Spectrier":["Ghost"],"Calyrex":["Psychic","Grass"],"Wyrdeer":["Normal","Psychic"],"Kleavor":["Bug","Rock"],"Ursaluna":["Ground","Normal"],"Basculegion":["Water","Ghost"],"Sneasler":["Fighting","Poison"],"Overqwil":["Dark","Poison"],"Enamorus":["Fairy","Flying"],"Sprigatito":["Grass"],"Floragato":["Grass"],"Meowscarada":["Grass","Dark"],"Fuecoco":["Fire"],"Crocalor":["Fire"],"Skeledirge":["Fire","Ghost"],"Quaxly":["Water"],"Quaxwell":["Water"],"Quaquaval":["Water","Fighting"],"Lechonk":["Normal"],"Oinkologne":["Normal"],"Tarountula":["Bug"],"Spidops":["Bug"],"Nymble":["Bug"],"Lokix":["Bug","Dark"],"Pawmi":["Electric"],"Pawmo":["Electric","Fighting"],"Pawmot":["Electric","Fighting"],"Tandemaus":["Normal"],"Maushold":["Normal"],"Fidough":["Fairy"],"Dachsbun":["Fairy"],"Smoliv":["Grass","Normal"],"Dolliv":["Grass","Normal"],"Arboliva":["Grass","Normal"],"Squawkabilly":["Normal","Flying"],"Nacli":["Rock"],"Naclstack":["Rock"],"Garganacl":["Rock"],"Charcadet":["Fire"],"Armarouge":["Fire","Psychic"],"Ceruledge":["Fire","Ghost"],"Tadbulb":["Electric"],"Bellibolt":["Electric"],"Wattrel":["Electric","Flying"],"Kilowattrel":["Electric","Flying"],"Maschiff":["Dark"],"Mabosstiff":["Dark"],"Shroodle":["Poison","Normal"],"Grafaiai":["Poison","Normal"],"Bramblin":["Grass","Ghost"],"Brambleghast":["Grass","Ghost"],"Toedscool":["Ground","Grass"],"Toedscruel":["Ground","Grass"],"Klawf":["Rock"],"Capsakid":["Grass"],"Scovillain":["Grass","Fire"],"Rellor":["Bug"],"Rabsca":["Bug","Psychic"],"Flittle":["Psychic"],"Espathra":["Psychic"],"Tinkatink":["Fairy","Steel"],"Tinkatuff":["Fairy","Steel"],"Tinkaton":["Fairy","Steel"],"Wiglett":["Water"],"Wugtrio":["Water"],"Bombirdier":["Flying","Dark"],"Finizen":["Water"],"Palafin":["Water"],"Varoom":["Steel","Poison"],"Revavroom":["Steel","Poison"],"Cyclizar":["Dragon","Normal"],"Orthworm":["Steel"],"Glimmet":["Rock","Poison"],"Glimmora":["Rock","Poison"],"Greavard":["Ghost"],"Houndstone":["Ghost"],"Flamigo":["Flying","Fighting"],"Cetoddle":["Ice"],"Cetitan":["Ice"],"Veluza":["Water","Psychic"],"Dondozo":["Water"],"Tatsugiri":["Dragon","Water"],"Annihilape":["Fighting","Ghost"],"Clodsire":["Poison","Ground"],"Farigiraf":["Normal","Psychic"],"Dudunsparce":["Normal"],"Kingambit":["Dark","Steel"],"Great Tusk":["Ground","Fighting"],"Scream Tail":["Fairy","Psychic"],"Brute Bonnet":["Grass","Dark"],"Flutter Mane":["Ghost","Fairy"],"Slither Wing":["Bug","Fighting"],"Sandy Shocks":["Electric","Ground"],"Iron Treads":["Ground","Steel"],"Iron Bundle":["Ice","Water"],"Iron Hands":["Fighting","Electric"],"Iron Jugulis":["Dark","Flying"],"Iron Moth":["Fire","Poison"],"Iron Thorns":["Rock","Electric"],"Frigibax":["Dragon","Ice"],"Arctibax":["Dragon","Ice"],"Baxcalibur":["Dragon","Ice"],"Gimmighoul":["Ghost"],"Gholdengo":["Steel","Ghost"],"Wo-Chien":["Dark","Grass"],"Chien-Pao":["Dark","Ice"],"Ting-Lu":["Dark","Ground"],"Chi-Yu":["Dark","Fire"],"Roaring Moon":["Dragon","Dark"],"Iron Valiant":["Fairy","Fighting"],"Koraidon":["Fighting","Dragon"],"Miraidon":["Electric","Dragon"],"Walking Wake":["Water","Dragon"],"Iron Leaves":["Grass","Psychic"],"Dipplin":["Grass","Dragon"],"Poltchageist":["Grass","Ghost"],"Sinistcha":["Grass","Ghost"],"Okidogi":["Poison","Fighting"],"Munkidori":["Poison","Psychic"],"Fezandipiti":["Poison","Fairy"],"Ogerpon":["Grass"],"Archaludon":["Steel","Dragon"],"Hydrapple":["Grass","Dragon"],"Gouging Fire":["Fire","Dragon"],"Raging Bolt":["Electric","Dragon"],"Iron Boulder":["Rock","Psychic"],"Iron Crown":["Steel","Psychic"],"Terapagos":["Normal"],"Pecharunt":["Poison","Ghost"]});
+const PMP_TIPOS_PTBR = Object.freeze({
+  Normal:'Normal',Fighting:'Lutador',Flying:'Voador',Poison:'Venenoso',
+  Ground:'Terrestre',Rock:'Pedra',Bug:'Inseto',Ghost:'Fantasma',
+  Steel:'Aço',Fire:'Fogo',Water:'Água',Grass:'Planta',
+  Electric:'Elétrico',Psychic:'Psíquico',Ice:'Gelo',
+  Dragon:'Dragão',Dark:'Sombrio',Fairy:'Fada'
+});
+function tiposDaEspeciePokemonPmp(token) {
+  const nome=String(token?.metadata?.[META_POKEMON_ESPECIE]||'').trim();
+  const tipos=PMP_TIPOS_POR_ESPECIE[nome];
+  return Array.isArray(tipos) ? tipos : [];
+}
+function tiposAtivosPokemonPmp(token) {
+  const tiposNormais = tiposDaEspeciePokemonPmp(token);
+  if (!megaAtivaNoToken(token)) return tiposNormais;
+  const tiposMega = distribuicaoMegaDoToken(token).tiposMega;
+  return tiposMega?.length ? tiposMega : tiposNormais;
+}
+function htmlTipagemPokemonPmp(token) {
+  const tipos=tiposAtivosPokemonPmp(token);
+  const mensagem=tipos.length
+    ? `${tipos.length===1?'TIPO':'TIPOS'}: ${tipos.map(t=>PMP_TIPOS_PTBR[t]||t).join(' • ')}`
+    : 'Escolha uma espécie para mostrar seus tipos';
+  return `<div id="pokemonTipagemLinha" class="pmpTipagemLinha" aria-live="polite">${esc(mensagem)}</div>`;
+}
+
+
 function normalizarBuscaPokedexPmp(texto) {
   return String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -15300,8 +15459,7 @@ function ativarSeletorEspeciePokemon(token) {
       // Não renderizar ficha desatualizada caso a seleção mude durante a gravação.
       if (document.getElementById('pokemonEspecieOverlay') !== overlay) return;
       mostrarFichaPokemon(resultado.token);
-      const aviso = document.getElementById('pokemonEspecieAviso');
-      if (aviso) aviso.textContent = `✓ ${especie[0]} aplicado no Lv. ${nivelPokemonPmp(resultado.token)} · HP ${resultado.token.metadata[`${PREFIX}/hpMax`]}.${resultado.avisoHud}`;
+      // Tipagem exibida pela própria ficha atualizada.
     } catch (erro) {
       console.error('Erro ao preencher espécie Pokémon:', erro);
       informar(`Erro: ${erro?.message || String(erro)}`);
@@ -15518,8 +15676,7 @@ function ativarSeletorNaturePokemon(token) {
       const resultado = await escolherNaturePokemonNoToken(token, nature.nome);
       if (document.getElementById('pokemonNatureOverlay') !== overlay) return;
       mostrarFichaPokemon(resultado.token);
-      const aviso = document.getElementById('pokemonEspecieAviso');
-      if (aviso) aviso.textContent = `✓ Nature ${nature.nome}: ${descricaoNaturePmp(nature)}.${resultado.avisoHud}`;
+      // Nature alterada; a linha da tipagem permanece com os tipos da espécie.
     } catch (erro) {
       console.error('Erro ao escolher Nature do Pokémon:', erro);
       mensagem.textContent = `Erro: ${erro?.message || String(erro)}`;
