@@ -10976,7 +10976,11 @@ const PMP6_MOVES = Object.freeze(POKEMON_MOVES_CATALOGO.filter(m => m.ataque ===
   m.dano && typeof m.dano==='object' && m.poderMove && Object.keys(m.poderMove).some(a=>a!=='None') &&
   Object.values(m.dano).some(d=>Number(d?.amount)>0 && Number(d?.dice_max)>0)));
 const PMP6_MOVES_INDICE = new Map(PMP6_MOVES.map(m=>[m.id,m]));
-const PMP6_BUSCA = PMP6_MOVES.map(m=>normalizarBuscaMovePmp(`${m.id} ${m.nome} ${PMP_TIPOS_PTBR[m.tipo]||m.tipo}`));
+// NÃO consultar PMP_TIPOS_PTBR durante a inicialização do módulo:
+// a tabela de traduções é declarada mais adiante no código legado.
+// O índice inicial guarda apenas campos já disponíveis; a tradução é
+// consultada depois, quando o jogador efetivamente abre a pesquisa.
+const PMP6_BUSCA = PMP6_MOVES.map(m=>normalizarBuscaMovePmp(`${m.id} ${m.nome} ${m.tipo}`));
 
 function pmp6Estado(token) {
   const id=String(token?.metadata?.[PMP6_ID]||'');
@@ -11192,7 +11196,7 @@ function ativarMove6Pmp(token) {
   }
   const filtrar=()=>{
     const t=normalizarBuscaMovePmp(busca.value);
-    achados=PMP6_MOVES.filter((m,i)=>PMP6_BUSCA[i].includes(t));
+    achados=PMP6_MOVES.filter((m,i)=>PMP6_BUSCA[i].includes(t) || normalizarBuscaMovePmp(PMP_TIPOS_PTBR[m.tipo]||'').includes(t));
     contador.textContent=`${achados.length} Move(s) de BA puro com dano`;
     resultados.innerHTML=achados.slice(0,80).map((m,i)=>`<button type="button" data-pmp6-move="${esc(m.id)}"><strong>${esc(m.nome)}</strong><small>${esc(PMP_TIPOS_PTBR[m.tipo]||m.tipo)} · PP ${m.pp} · somente BA</small></button>`).join('')||'<p>Nenhum Move de BA encontrado.</p>';
   };
@@ -16620,5 +16624,3 @@ OBR.onReady(async () => {
     await mostrarTokenSelecionado();
   } ); } );
 // FIM
-
-Este é o código completo para substituir a versão anterior. Não copie somente a parte visual.
