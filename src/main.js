@@ -289,9 +289,15 @@ function bonusCaTalentosPmp(token) {
 function bonusRobustoPmp(token) {
  return talentosPokemonV23(token).includes('Robusto')?2*nivelPokemonPmp(token):0;
 }
-function proficienciaPorNivelPokemonPmp(token) {
- const n=nivelPokemonPmp(token);
+// Tabela de Proficiência Pokémon: 1–4 +2, 5–8 +3, 9–12 +4,
+// 13–16 +5, 17–20 +6 (mantém +6 acima do nível 20).
+function proficienciaPokemonPorNivelPmp(nivel) {
+ const valor=Number(nivel);
+ const n=Number.isFinite(valor)?Math.max(1,Math.trunc(valor)):1;
  return n>=17?6:n>=13?5:n>=9?4:n>=5?3:2;
+}
+function proficienciaPorNivelPokemonPmp(token) {
+ return proficienciaPokemonPorNivelPmp(nivelPokemonPmp(token));
 }
 function proficienteSalvaguardaPmp(token,atr) {
  const nomes=talentosPokemonV23(token);
@@ -397,6 +403,8 @@ function atualizarDerivadosPokemonPmp(metadata,criarDados=true) {
  const token={metadata};
  // Corrige fichas antigas abaixo do nível mínimo antes de atualizar HP e salvaguardas.
  if(dadoVidaPokemonPmp(token)) metadata[`${PREFIX}/pokemon-level`]=nivelPokemonPmp(token);
+ // Proficiência nunca depende do valor digitado ou herdado do token.
+ metadata[`${PREFIX}/proficiencia`]=proficienciaPorNivelPokemonPmp(token);
  const info=calculaHpPokemonPmp(token,criarDados);
  if(info){
   const antigoMax=Number(metadata[`${PREFIX}/hpMax`]);
@@ -1738,10 +1746,7 @@ async function aplicarQueimaduraFimDoTurno(item) {
     const atual = (await OBR.scene.items.getItems([item.id]))?.[0] || item;
     if (!pokemonEstaQueimado(atual)) return null;
 
-    const proficiencia = Math.max(
-      0,
-      Math.trunc(Number(atual.metadata?.[`${PREFIX}/proficiencia`] ?? 0) || 0)
-    );
+    const proficiencia = proficienciaPorNivelPokemonPmp(atual);
     const hpMax = Math.max(
       1,
       Math.trunc(Number(atual.metadata?.[`${PREFIX}/hpMax`] ?? 1) || 1)
@@ -9904,6 +9909,29 @@ function ativarPericiaLealdadePokemonPmp(token) {
    }finally{ocupada=false;if(seletor.isConnected)seletor.disabled=false;}
  });
 }
+function ativarProficienciaAutomaticaPokemonPmp(token) {
+ const campoNivel=document.getElementById('nivelPokemon');
+ const campoProf=document.getElementById('proficiencia');
+ if(!campoNivel||!campoProf)return;
+ const atualizar=()=>{
+   const valorDigitado=Number(campoNivel.value);
+   const minimo=nivelMinimoPokemonPmp(token);
+   const nivel=Number.isFinite(valorDigitado)&&valorDigitado>=1
+      ? Math.max(minimo,Math.min(100,Math.trunc(valorDigitado)))
+      : nivelPokemonPmp(token);
+   const metaTemporaria={...token.metadata,[`${PREFIX}/pokemon-level`]:nivel};
+   const tokenTemporario={...token,metadata:metaTemporaria};
+   campoProf.value=String(proficienciaPorNivelPokemonPmp(tokenTemporario));
+   // Prévia imediata das salvaguardas, antes do autosave do nível.
+   for(const atributo of ['for','des','con','int','sab','car']) {
+     const campoSave=document.getElementById(`save-${atributo}`);
+     if(campoSave)campoSave.value=formatarBonus(totalSalvaguardaPokemonPmp(tokenTemporario,atributo));
+   }
+ };
+ campoNivel.addEventListener('input',atualizar);
+ campoNivel.addEventListener('change',atualizar);
+}
+
 function mostrarFichaPokemon(token) { const app = document.querySelector("#app");
 const megaAtivaStatus = megaAtivaNoToken(token);
 const megaDistribuicaoStatus = distribuicaoMegaDoToken(token);
@@ -9946,9 +9974,7 @@ const movimentoEscavacao = token.metadata[
 const movimentoFlutuacao = token.metadata[
 `${PREFIX}/movimento-flutuacao`
 ] ?? "";
-const proficiencia = Number( token.metadata[
-`${PREFIX}/proficiencia`
-] ?? 0 );
+const proficiencia = proficienciaPorNivelPokemonPmp(token);
 const statusAtributos = {};
 const modificadores = {};
 const salvaguardas = {};
@@ -10019,8 +10045,12 @@ app.innerHTML = `
             <input
               id="proficiencia"
               type="number"
-              min="0"
+              min="2"
+              max="6"
               step="1"
+              readonly
+              data-no-autosave="1"
+              title="Proficiência automática conforme o nível do Pokémon"
               value="${proficiencia}"
             >
           </div>
@@ -10394,8 +10424,10 @@ ativarCalculoStatusPokemon();
 ativarIndicadoresBonusStatusPokemon(token);
 ativarLealdadeHpPokemonPmp(token);
 ativarRolagensSalvaguarda(token);
-if(dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.faltando>0 ||
-   Number(token.metadata[`${PREFIX}/pokemon-level`]||0)<nivelMinimoPokemonPmp(token))) {
+ativarProficienciaAutomaticaPokemonPmp(token);
+if((dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.faltando>0 ||
+   Number(token.metadata[`${PREFIX}/pokemon-level`]||0)<nivelMinimoPokemonPmp(token))) ||
+   Number(token.metadata[`${PREFIX}/proficiencia`])!==proficienciaPorNivelPokemonPmp(token)) {
   void sincronizarDerivadosPokemonPmp(token,true).then(atualizado=>{
     if(!atualizado || document.getElementById('pmpLealdadeCompacto')?.dataset.tokenId!==String(token.id))return;
     const hp=document.getElementById('hpMax'),hpa=document.getElementById('hpAtual');
@@ -10406,8 +10438,9 @@ if(dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.
 ativarRolagemIniciativa(token);
 ativarCalculadoraHp();
 ativarMovimentacaoComVelocidade(token, estagioVelocidade, megaAtivaStatus ? megaDistribuicaoStatus.movimentos : {});
-document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const novaProficiencia = Number( document .querySelector("#proficiencia") .value ) || 0; const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
+document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
  : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
+const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
 const campoNivelPokemon=document.querySelector("#nivelPokemon");
 if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = document .querySelector("#iniciativaAlerta") ?.value === "1"; const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
   const statusTela = Number(String(document.querySelector(`#status-${atributo}`)?.value ?? "").trim().replace(",", "."));
@@ -10460,6 +10493,8 @@ await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of i
 ] = novasSalvaguardas[ atributo ]; } ); atualizarDerivadosPokemonPmp(item.metadata,true); } } );
 const atualizado=await pegarTokenAtualizado(token.id);
 if(atualizado)Object.assign(token.metadata,atualizado.metadata);
+const campoProfSalva=document.getElementById('proficiencia');
+if(campoProfSalva)campoProfSalva.value=String(proficienciaPorNivelPokemonPmp(token));
 const hpAtualFinal=Number(token.metadata[`${PREFIX}/hpAtual`]??dados.hpAtual);
 const hpMaxFinal=Number(token.metadata[`${PREFIX}/hpMax`]??dados.hpMax);
 document.querySelector("#hpAtual").value=hpAtualFinal;
@@ -10868,9 +10903,7 @@ function ativarSeletorMovesPokemonPmp(token) {
 // ===== FIM CATÁLOGO PMP PARA OS 5 MOVES =====
 
 function mostrarFichaPokemonMoves(token) { const app = document.querySelector("#app");
-const proficiencia = Number( token.metadata[
-`${PREFIX}/proficiencia`
-] ?? 0 );
+const proficiencia = proficienciaPorNivelPokemonPmp(token);
 const buffs = {};
 BUFFS.forEach( (buff) => { buffs[buff.id] = Number( token.metadata[
 `${PREFIX}/buff-${buff.id}`
