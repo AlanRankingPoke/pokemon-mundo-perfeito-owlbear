@@ -9480,7 +9480,7 @@ function htmlPainelHabilidadePokemonPmp(habilidadeSalva, habilidadeMega) {
 
 
 // ===== ITENS POKÉDEXPMP (183): CATÁLOGO DE DESCRIÇÕES PARA FICHA =====
-// Biblioteca local somente para consulta. Efeitos de combate não são aplicados automaticamente.
+// Catálogo descritivo; os efeitos de dano são tratados especificamente no Move 6.
 const ITENS_PMP_DESCRICOES = Object.freeze({"Ability Shield":"Enquanto segurado, a Habilidade Passiva do portador não pode ser alterada, substituída ou suprimida, e seus efeitos não podem ser ignorados por Moves ou Habilidades Passivas. Se um Pokémon com Ability Shield se transformar em outro Pokémon, seja usando o Move Transform ou a Habilidade Passiva Imposter, ele ainda copiará a Habilidade Passiva do oponente. Essa Habilidade Passiva copiada passará, então, a ser protegida.","Absorb Bulb":"Aumenta o Ataque Especial em 1 estágio. Ativado quando o Pokémon receber dano do tipo Água.","Adamant Orb":"Permite que Dialga troque de formas. Além disso, seus Moves dos tipos Aço e Dragão rolam o dano duas vezes, permitindo que você escolha o maior resultado.","Aguav Berry":"Restaura 3d10+5 PV. Ativado quando o Pokémon cai abaixo de 25% de PV, mas causa confusão caso seja de Natureza Energético, Impulsivo, Ingênuo, Curioso.","Air Balloon":"Pokémon que seguram isso se tornam “Elevados”. Estoura quando o portador é atingido por um ataque. Pokémon elevados não são afetados por Moves do tipo Terra, Spikes, Toxic Spikes, Sticky Web, a habilidade Arena Trap e qualquer forma de terreno difícil que se limite ao chão.","Apicot Berry":"Aumenta a Defesa Especial em 1 estágio. Ativado quando o Pokémon cai abaixo de 25% de PV.","Arceus Plate":"Altera o tipo do Arceus e do Move \"Judgment\". Além disso, os Moves do mesmo tipo do Arceus Plate usados pelo portador rolam os dados de dano duas vezes, mantendo a rolagem de maior resultado.","Aspear Berry":"Cura congelamento. Ativado quando o Pokémon é congelado.","Assault Vest":"O portador reduz todo dano recebido de ataques à distância em um valor igual ao seu bônus de proficiência, mas só pode usar Moves de dano.","Babiri Berry":"Pokémon sofre metade do dano de um Move do tipo aço. Ativado ao receber o dano.","Big Root":"Moves que roubam PV restauram um adicional de 1d12 PV (sem dano adicional ao alvo).","Black Belt":"O portador rola os dados de dano de seus Moves do tipo Lutador duas vezes, mantendo a rolagem de maior resultado.","Black Glasses":"O portador rola os dados de dano de seus Moves do tipo Sombrio duas vezes, mantendo a rolagem de maior resultado.","Black Sludge":"Restaura uma quantidade de PV igual ao bônus de proficiência no final de seus turnos, caso seja do tipo venenoso. Caso não seja do tipo venenoso, recebe dano sem tipo igual à metade de seu nível (arredondada para cima, mínimo de 2) no final de seus turnos.","Blue Orb":"Ativa a reversão primal de Kyogre","Blunder Policy":"Aumenta a Velocidade em 2 estágios. Ativado quando o Pokémon errar um ataque por falha na rolagem de acerto.","Booster Energy":"Quando segurado por um Pokémon com Protosynthesis sem luz solar intensa ativa, ou com Quark Drive fora de Electric Terrain, este item é consumido para ativar sua Habilidade Passiva. Enquanto estiver com um Pokémon Paradoxo, não pode ser transferido por Moves ou Habilidades Passivas, exceto no caso de Koraidon e Miraidon.","Bright Powder":"O portador recebe um bônus de +1 em sua Classe de Armadura e em todos os testes de resistência.","Bug Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Cell Battery":"Aumenta o Ataque em 1 estágio. Ativado quando o Pokémon receber dano do tipo Elétrico.","Charcoal":"O portador rola os dados de dano de seus Moves do tipo Fogo duas vezes, mantendo a rolagem de maior resultado.","Charti Berry":"Pokémon sofre metade do dano de um Move do tipo pedra. Ativado ao receber o dano.","Cheri Berry":"Cura paralisia. Ativado quando o Pokémon fica paralisado.","Chesto Berry":"Acorda da condição sonolento ou dormindo. Ativado quando o Pokémon fica sonolento ou adormece.","Chilan Berry":"Pokémon sofre metade do dano de um Move do tipo normal. Ativado ao receber o dano.","Choice Band":"O portador só pode utilizar o primeiro Move escolhido durante o combate até o fim da batalha ou até ser substituído. Em troca, o dano de seus ataques corpo a corpo é aumentado. Para cada 2 dados de dano, adicione +1 dado do mesmo tipo. Se restar 1 dado, adicione um bônus fixo igual a 1/4 do valor máximo desse dado, arredondado para cima.","Choice Scarf":"O portador só pode utilizar o primeiro Move escolhido durante o combate até o fim da batalha ou até ser substituído. Em troca, ele adiciona o bônus de proficiência em sua iniciativa, e seu deslocamento aumenta em 5 pés (1,5 metros).","Choice Specs":"O portador só pode utilizar o primeiro Move escolhido durante o combate até o fim da batalha ou até ser substituído. Em troca, o dano de seus ataques à distância é aumentado. Para cada 2 dados de dano, adicione +1 dado do mesmo tipo. Se restar 1 dado, adicione um bônus fixo igual a 1/4 do valor máximo desse dado, arredondado para cima.","Chople Berry":"Pokémon sofre metade do dano de um Move do tipo lutador. Ativado ao receber o dano.","Clear Amulet":"As Mudanças de Status do portador não podem ser reduzidas por Moves ou Habilidades Passivas de outras criaturas. Este item não o protege contra Haze ou Clear Smog, nem impede outros efeitos de um Move, como a troca causada por Parting Shot.","Coba Berry":"Pokémon sofre metade do dano de um Move do tipo voador. Ativado ao receber o dano.","Colbur Berry":"Pokémon sofre metade do dano de um Move do tipo sombrio. Ativado ao receber o dano.","Covert Cloak":"O portador ignora todos os efeitos secundários dos Moves de dano usados por outras criaturas. Este item não protege contra o efeito principal de Moves de Status, não impede efeitos aplicados ao próprio usuário do Move nem evita que Mudanças de Status sejam removidas por Clear Smog. O Covert Cloak também pode ser removido normalmente por Knock Off.","Cristal-Z":"Um fragmento concentrado de Poder-Z que permite a um Pokémon liberar um Z-Move devastador quando sincronizado com o Bracelete-Z de seu Treinador.","Custap Berry":"Faz com que você seja o primeiro a agir na rodada seguinte. Ativado quando o Pokémon cai abaixo de 25% de PV.","Damp Rock":"O portador aumenta a duração de seu Rain Dance e efeitos de chuva em 3 rodadas.","Dark Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Deep Sea Scale":"Enquanto um Clamperl segura isso, todo dano recebido de ataques à distância é reduzido pela metade","Deep Sea Tooth":"Enquanto um Clamperl segura isso, ele dobra os dados de dano de seus ataques à distância.","DNA Splicer":"Permite que Kyurem se funda com Reshiram ou Zekrom, tornando-o White Kyurem ou Black Kyurem.","Dragon Fang":"O portador rola os dados de dano de seus Moves do tipo Dragão duas vezes, mantendo a rolagem de maior resultado.","Dragon Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Eject Button":"Quando atingido por um ataque, o portador pode usar sua reação para ser trocado por outro Pokémon do grupo. (Limite de 1 por equipe).","Eject Pack":"Se o portador tiver alguma Mudança de Status reduzida, inclusive por causa do uso de seus próprios Moves, ele pode usar sua ação livre ou reação para automaticamente ser substituído por outro Pokémon do grupo.","Electric Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Electric Seed":"O portador tem sua Defesa aumentada em 1 estágio ao entrar em uma área afetada por Electric Terrain.","Enigma Berry":"Restaura 2d10+5 PV. Ativado quando o Pokémon recebe um dano super efetivo.","Everstone":"Enquanto segurado, o portador não pode evoluir. Quando segurado por um Pokémon durante uma tentativa de reprodução, o filhote herda a Natureza do portador deste item.","Eviolite":"Enquanto segurado, se o Pokémon possuir evolução e não estiver em seu último estágio evolutivo, ele reduz todo o dano recebido de ataques corpo a corpo ou à distância em um valor igual ao seu bônus de proficiência.","Fairy Feather":"O portador rola os dados de dano de seus Moves do tipo Fada duas vezes, mantendo a rolagem de maior resultado.","Fairy Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Fighting Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Figy Berry":"Restaura 3d10+5 PV. Ativado quando o Pokémon cai abaixo de 25% de PV, mas causa confusão caso seja de Natureza Sério, Tímido, Sereno, Teimoso.","Fire Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Flame Orb":"Enquanto segurado, este orbe inflige o status de queimado ao final de cada turno.","Float Stone":"O portador aumenta sua altura e alcance de salto em 3 metros e reduz o dano de queda em 2d6. Além disso, para Moves que dependem da escala de tamanho para calcular dano, ele é tratado como uma categoria de tamanho menor.","Flying Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Focus Band":"Quando o portador sofrer dano de um ataque que o faria desmaiar, role um d20. Em um resultado de 19 ou 20, ele não desmaia e permanece com 1 PV.","Focus Sash":"Se o portador estiver com seus PV totalmente cheios e o primeiro dano recebido for maior que metade de sua vida máxima, esse dano é reduzido pela metade. Se, mesmo reduzido pela metade, o golpe ainda for capaz de desmaiá-lo, o portador fica com 1 PV.","Ganlon Berry":"Aumenta a Defesa em 1 estágio. Ativado quando o Pokémon cai abaixo de 25% de PV.","Genesect Drives":"Cartuchos que mudam o tipo do Move \"Techno Blast\" do Genesect. Burn Drive: Fogo / Chill Drive: Gelo / Douse Drive: Água / Shock Drive: Elétrico","Ghost Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Gracidea":"Uma bela flor que permite que Shaymin mude de forma. Só pode ser utilizada durante o dia, entre 5h e 20h.","Grass Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Grassy Seed":"O portador tem sua Defesa aumentada em 1 estágio ao entrar em uma área afetada por Grassy Seed.","Grepa Berry":"Reduz a SAB de um Pokémon em 2 até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período. Se Pokémon possuir pontos de EV gastos nesse atributo, ele pode redistribuir permanentemente os pontos removidos.","Griseous Orb":"Permite que Giratina troque de formas. Além disso, seus Moves dos tipos Dragão e Fantasma rolam o dano duas vezes, permitindo que você escolha o maior resultado.","Ground Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Haban Berry":"Pokémon sofre metade do dano de um Move do tipo dragão. Ativado ao receber o dano.","Hard Stone":"O portador rola os dados de dano de seus Moves do tipo Pedra duas vezes, mantendo a rolagem de maior resultado.","Heat Rock":"O portador aumenta a duração de seu Sunny Day e efeitos de sol intenso em 3 rodadas.","Heavy-Duty Boots":"O portador é imune aos efeitos de Stealth Rock, Spikes, Toxic Spikes e Sticky Web, mesmo que sejam ativados através de outros Moves.","Hondew Berry":"Reduz a DES de um Pokémon em 2 até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período. Se Pokémon possuir pontos de EV gastos nesse atributo, ele pode redistribuir permanentemente os pontos removidos.","Iapapa Berry":"Restaura 3d10+5 PV. Ativado quando o Pokémon cai abaixo de 25% de PV, mas causa confusão caso seja de Natureza Apático, Astuto, Sociável, Apressado.","Ice Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Icy Rock":"O portador aumenta a duração de seu Hail e efeitos de neve em 3 rodadas.","Iron Ball":"O portador tem todos os seus deslocamentos reduzidos pela metade, e sua iniciativa é reduzida em um valor igual ao dobro do seu bônus de proficiência. Se for adquirido, perdido ou tiver seu efeito suprimido, isso não altera sua posição na iniciativa até o início da próxima rodada. Além disso, o portador é sempre considerado No Chão, sendo incapaz de voar e perdendo qualquer imunidade causada pelo tipo Voador e habilidades como Levitate, Eelevate, Magnet Rise ou Telekinesis. Todos os efeitos da Iron Ball são anulados por Klutz, Embargo e Magic Room.","Kasib Berry":"Pokémon sofre metade do dano de um Move do tipo fantasma. Ativado ao receber o dano.","Kebia Berry":"Pokémon sofre metade do dano de um Move do tipo venenoso. Ativado ao receber o dano.","Kee Berry":"Aumenta a Defesa em 1 estágio. Ativado após o Pokémon receber dano de um ataque corpo a corpo.","Kelpsy Berry":"Reduz a FOR de um Pokémon em 2 até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período. Se Pokémon possuir pontos de EV gastos nesse atributo, ele pode redistribuir permanentemente os pontos removidos.","King's Rock":"Evolui Slowpoke e Poliwhirl. Em rolagens de ataque natural de 19 ou 20, o alvo recebe o status Atordoado.","Lagging Tail":"O portador sempre será o último na ordem de iniciativa, independentemente de sua Velocidade ou dos efeitos de Trick Room. Sua iniciativa é sempre definida como 1 ponto abaixo do menor valor atual na ordem de iniciativa do combate (exemplo: se o último a agir possui iniciativa 10, o portador terá iniciativa 9). Se for adquirido, perdido ou tiver seu efeito suprimido, isso não altera sua posição na ordem de iniciativa até o início da próxima rodada. Caso mais de um Pokémon possua este item, ambos rolam suas iniciativas normalmente, e o mais lento será considerado o último.","Lansat Berry":"Aumenta a Margem de Crítico em 2 estágios. Ativado quando o Pokémon cai abaixo de 25% de PV.","Leftovers":"Restaura uma quantidade de PV igual ao bônus de proficiência no final de cada um de seus turnos.","Leppa Berry":"Restaura 10 PP para um Move. Ativado quando o Pokémon fica sem PP para um Move.","Liechi Berry":"Aumenta o Ataque em 1 estágio. Ativado quando o Pokémon cai abaixo de 25% de PV.","Life Orb":"O portador aumenta o dano de seus Moves. Para cada 3 dados de dano, adicione +1 dado do mesmo tipo. Se restarem 1 ou 2 dados, role os dados restantes duas vezes, mantendo a rolagem de maior resultado. Além disso, ele perde uma quantidade de pontos de vida igual à metade do próprio nível (arredondada para baixo, mínimo de 2) ao causar dano com esse efeito. Este aumento de dano conta como 1 Ponto de Amplificação de Dano.","Light Ball":"Permite que Pikachu adicione o dobro do seu bônus de proficiência ao dano de seus ataques corpo a corpo e à distância.","Light Clay":"O portador aumenta a duração de Light Screen, Reflect ou Aurora Veil em 3 rodadas, se usados por ele.","Loaded Dice":"Ao acertar um Move de múltiplos golpes, o portador sempre atinge pelo menos quatro vezes. A rolagem para determinar a quantidade de golpes é feita normalmente, mas, se o total indicado for inferior a quatro, considere que o Move realiza quatro golpes.","Lucky Egg":"A experiência de batalha para este Pokémon é aumentada em 20%.","Lucky Punch":"Aumenta a Margem de Crítico da Chansey em 2 estágios ao entrar em batalha.","Lum Berry":"Cura qualquer condição de status negativa. Ativado quando o Pokémon é afetado por uma condição de status.","Luminous Moss":"Aumenta a Defesa Especial em 1 estágio. Ativado quando o Pokémon receber dano do tipo Água.","Lustrous Orb":"Permite que Palkia troque de formas. Além disso, seus Moves dos tipos Água e Dragão rolam o dano duas vezes, permitindo que você escolha o maior resultado.","Magnet":"O portador rola os dados de dano de seus Moves do tipo Elétrico duas vezes, mantendo a rolagem de maior resultado.","Mago Berry":"Restaura 3d10+5 PV. Ativado quando o Pokémon cai abaixo de 25% de PV, mas causa confusão caso seja de Natureza Corajoso, Sábio, Arrogante, Preguiçoso.","Maranga Berry":"Aumenta a Defesa Especial em 1 estágio. Ativado após o Pokémon receber dano de um ataque à distância.","Mega Pedra":"Uma pedra misteriosa que, quando segurada pelo Pokémon correspondente, permite que ele Mega Evolua durante a batalha em resposta à Pedra-Chave de seu Treinador.","Memory Disc":"Altera o tipo de Silvally e seu Move Multi Attack.","Mental Herb":"Se o portador estiver Encantado ou afetado por Taunt, Encore, Torment, Heal Block, Disable ou Cursed Body, ele pode usar uma ação livre em seu turno para ser curado de todos esses efeitos.","Metal Coat":"Evolui Onix e Scyther. O portador rola os dados de dano de seus Moves do tipo Aço duas vezes, mantendo a rolagem de maior resultado.","Metal Powder":"Quando segurado por Ditto, todo dano recebido de ataques corpo a corpo é reduzido pela metade. Esse efeito não funciona enquanto Ditto estiver transformado.","Micle Berry":"Aumenta a Precisão em 2 estágios. Ativado quando o Pokémon cai abaixo de 25% de PV.","Miracle Seed":"O portador rola os dados de dano de seus Moves do tipo Grama duas vezes, mantendo a rolagem de maior resultado.","Mirror Herb":"Quando um oponente aumentar um ou mais estágios de Mudança de Status, o portador pode consumir este item para receber os mesmos aumentos. Fora de combate, durante um descanso curto, o portador pode aprender um Egg Move compatível com sua espécie, desde que um Pokémon aliado presente conheça esse Move. Não é necessário que os Pokémon compartilhem o mesmo Egg Group ou sejam de gêneros diferentes.","Misty Seed":"O portador tem sua Defesa Especial aumentada em 1 estágio ao entrar em uma área afetada por Misty Seed.","Muscle Band":"O portador causa dano adicional igual à metade de seu bônus de proficiência (arredondado para baixo, mínimo de 1) com seus ataques corpo a corpo (uma vez por Move).","Mystic Water":"O portador rola os dados de dano de seus Moves do tipo Água duas vezes, mantendo a rolagem de maior resultado.","Máscara Alicerce":"Permite que Ogerpon assuma sua Forma Máscara Alicerce. Enquanto estiver usando esta máscara, Ogerpon rola os dados de dano de seus Moves duas vezes, mantendo a rolagem de maior resultado.","Máscara Fornalha":"Permite que Ogerpon assuma sua Forma Máscara Fornalha. Enquanto estiver usando esta máscara, Ogerpon rola os dados de dano de seus Moves duas vezes, mantendo a rolagem de maior resultado.","Máscara Nascente":"Permite que Ogerpon assuma sua Forma Máscara Nascente. Enquanto estiver usando esta máscara, Ogerpon rola os dados de dano de seus Moves duas vezes, mantendo a rolagem de maior resultado.","N-Lunarizer":"Permite que Necrozma se funda com Lunala para criar Necrozma Asas da Alvorada.","N-Solarizer":"Permite que Necrozma se funda com Solgaleo para criar Necrozma Crina do Anoitecer.","Never-Melt Ice":"O portador rola os dados de dano de seus Moves do tipo Gelo duas vezes, mantendo a rolagem de maior resultado.","Normal Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Occa Berry":"Pokémon sofre metade do dano de um Move do tipo fogo. Ativado ao receber o dano.","Oran Berry":"Restaura 2d4+2 PV. Ativado quando o Pokémon cai abaixo de 50% de PV.","Passho Berry":"Pokémon sofre metade do dano de um Move do tipo água. Ativado ao receber o dano.","Payapa Berry":"Pokémon sofre metade do dano de um Move do tipo psíquico. Ativado ao receber o dano.","Pecha Berry":"Cura envenenamento. Ativado quando o Pokémon é envenenado ou gravemente envenenado.","Persim Berry":"Cura confusão. Ativado quando o Pokémon fica confuso.","Petaya Berry":"Aumenta o Ataque Especial em 1 estágio. Ativado quando o Pokémon cai abaixo de 25% de PV.","Poison Barb":"O portador rola os dados de dano de seus Moves do tipo Venenoso duas vezes, mantendo a rolagem de maior resultado.","Poison Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Pomeg Berry":"Reduz a CON de um Pokémon em 2 até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período. Se Pokémon possuir pontos de EV gastos nesse atributo, ele pode redistribuir permanentemente os pontos removidos.","Power Herb":"Se o portador usar um Move que possua turno de preparação (exceto Sky Drop), o portador pode usar sua ação livre para consumir este item e executar o Move no mesmo turno. Quaisquer aumentos de Mudanças de Status que ocorreriam nesse turno de preparação ainda são aplicados.","Prison Bottle":"Permite que Hoopa mude de forma.","Psychic Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Psychic Seed":"O portador tem sua Defesa Especial aumentada em 1 estágio ao entrar em uma área afetada por Psychic Seed.","Punching Glove":"O portador adiciona seu bônus de proficiência ao dano de Moves de soco, uma vez por Move. Além disso, esses Moves deixam de acionar efeitos de inimigos que se ativam ao contato corpo a corpo. Moves de soco são todos aqueles que possuem “Punch” no nome, além dos seguintes: Double Iron Bash, Hammer Arm, Headlong Rush, Ice Hammer, Meteor Mash, Plasma Fists, Rage Fist, Surging Strikes e Wicked Blow.","Qualot Berry":"Reduz a CA de um Pokémon em 2 até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período.","Quick Claw":"No início de cada rodada, o portador rola 1d20. Com um resultado de 17 ou mais, ele age primeiro nessa rodada.","Rawst Berry":"Cura queimadura. Ativado quando o Pokémon é queimado.","Razor Claw":"Evolui Sneasel. A margem de crítico dos Moves do portador é aumentada em +3.","Razor Fang":"Evolui Gligar. Em rolagens de ataque natural de 19 ou 20, o alvo recebe o status Atordoado.","Razz Berry":"Quando segurado por um Pokémon em combate, o Treinador ganha +1 nas tentativas de captura. (Não consumível)","Red Orb":"Ativa a reversão primal de Groudon","Reins of Unity":"Permite que Calyrex se funda com Glastrier ou Spectrier, transformando-o em Ice Rider Calyrex ou Shadow Rider Calyrex, respectivamente.","Reveal Glass":"Permite que Thundurus, Landorus, Tornadus e Enamorus mudem de forma.","Rindo Berry":"Pokémon sofre metade do dano de um Move do tipo grama. Ativado ao receber o dano.","Rock Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Rocky Helmet":"Quando o portador sofre dano de um ataque corpo a corpo, o atacante recebe dano sem tipo igual ao bônus de proficiência do portador. Se uma criatura agarrar o portador por um agarrão que não tenha sido causado por um Move, ela também recebe esse dano ao final de cada turno do portador enquanto mantiver o agarrão.","Roseli Berry":"Pokémon sofre metade do dano de um Move do tipo fada. Ativado ao receber o dano.","Rusted Shield":"Quando um Zamazenta estiver segurando este item em batalha, ele se transforma em sua forma Escudo Coroado. Esse item também altera o Move Iron Head de Zamazenta para Behemoth Bash.","Rusted Sword":"Quando um Zacian estiver segurando este item em batalha, ele se transforma em sua forma Espada Coroada. Esse item também altera o Move Iron Head de Zacian para Behemoth Blade.","Safety Goggles":"O portador é imune a Moves que contenham “Powder” ou “Spore” em seus nomes, bem como ao dano causado por granizo ou tempestade de areia. Além disso, ele não pode ser afetado pela habilidade Effect Spore.","Salac Berry":"Aumenta a Velocidade em 1 estágio. Ativado quando o Pokémon cai abaixo de 25% de PV.","Scope Lens":"A margem de crítico dos Moves do portador é aumentada em +3.","Sharp Beak":"O portador rola os dados de dano de seus Moves do tipo Voador duas vezes, mantendo a rolagem de maior resultado.","Shed Shell":"Permite que o portador seja trocado (mas não fuja), mesmo que esteja sob o efeito de um Move, habilidade ou condição que o impeça de escapar, incluindo efeitos autoimpostos como Ingrain.","Shell Bell":"Restaura uma quantidade de PV igual à metade de seu nível (arredondado para cima, mínimo de 2) ao causar dano a pelo menos uma criatura com um Move danoso. Essa cura pode ocorrer apenas uma vez por rodada.","Shuca Berry":"Pokémon sofre metade do dano de um Move do tipo terra. Ativado ao receber o dano.","Silk Scarf":"O portador rola os dados de dano de seus Moves do tipo Normal duas vezes, mantendo a rolagem de maior resultado.","Silver Powder":"O portador rola os dados de dano de seus Moves do tipo Inseto duas vezes, mantendo a rolagem de maior resultado.","Sitrus Berry":"Restaura 2d10+5 PV. Ativado quando o Pokémon cai abaixo de 50% de PV.","Smoke Ball":"Garante um sucesso em uma tentativa de fugir de batalhas de Pokémon selvagens.","Smooth Rock":"O portador aumenta a duração de seus Moves de Sandstorm em 3 rodadas.","Snowball":"Aumenta o Ataque em 1 estágio. Ativado quando o Pokémon receber dano do tipo Gelo.","Soft Sand":"O portador rola os dados de dano de seus Moves do tipo Terra duas vezes, mantendo a rolagem de maior resultado.","Soothe Bell":"Redefine a classificação de Lealdade de um Pokémon para +0, mesmo sem o controle de SR. Caso o Pokémon já possua Lealdade 0 ou mais, as chances de aumentar a Lealdade são aumentadas (com base nas decisões de seu Mestre).","Soul Dew":"Permite que Latios e Latias rolem o dano de seus ataques do tipo Psíquico e Dragão duas vezes e escolha o maior resultado.","Spell Tag":"O portador rola os dados de dano de seus Moves do tipo Fantasma duas vezes, mantendo a rolagem de maior resultado.","Starf Berry":"Role 1d6 e aumente em 2 estágios o status correspondente. Ativado quando o Pokémon cai abaixo de 25% de PV. 1: Ataque / 2: Ataque Especial / 3: Defesa / 4: Defesa Especial / 5: Velocidade / 6: role novamente.","Steel Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Stick":"Aumenta a Margem de Crítico do Farfetch'd em 2 estágios ao entrar em batalha.","Tanga Berry":"Pokémon sofre metade do dano de um Move do tipo inseto. Ativado ao receber o dano.","Terrain Extender":"O portador aumenta em 3 rodadas a duração de Grassy Terrain, Misty Terrain, Electric Terrain e Psychic Terrain que tenham sido ativados por ele, seja por Move ou por habilidade passiva.","Thick Club":"Permite que Cubone, Marowak ou Alolan Marowak adicionem o dobro de seus bônus de proficiência às jogadas de dano de seus ataques corpo a corpo.","Throat Spray":"Aumenta o Ataque Especial em 1 estágio. Ativado quando o Pokémon usar um Move baseado em som.","Tomato Berry":"Reduz o deslocamento de um Pokémon em 10 pés (3 metros) até o próximo descanso longo e aumenta sua Lealdade em 1 pelo mesmo período.","Toxic Orb":"Enquanto segurado, este orbe inflige o status Gravemente Envenenado ao final de cada turno.","Twisted Spoon":"O portador rola os dados de dano de seus Moves do tipo Psíquico duas vezes, mantendo a rolagem de maior resultado.","Utility Umbrella":"O portador não é afetado pelos efeitos de chuva e de luz solar intensa. Todos os efeitos de tempestade de areia, tempestade de granizo e neve funcionam normalmente.","Wacan Berry":"Pokémon sofre metade do dano de um Move do tipo elétrico. Ativado ao receber o dano.","Water Gem":"Ao usar um Move danoso do mesmo tipo da gema, você pode consumi-la com uma ação livre para rolar os dados de dano duas vezes e escolher o maior resultado. Caso o tipo do Move seja alterado por algum efeito, como Pixilate ou Normalize, o tipo considerado será sempre o resultado após a modificação.","Weakness Policy":"Aumenta o Ataque e Ataque Especial em 2 estágios. Ativado quando o Pokémon receber dano de um Move super efetivo.","White Herb":"Se o portador estiver com algum estágio negativo em suas Mudanças de Status, ele pode usar uma ação livre em seu turno para remover todos esses efeitos.","Wide Lens":"O portador recebe um adicional de +1 nas rolagens de ataque e na CD de seus Moves.","Wiki Berry":"Restaura 3d10+5 PV. Ativado quando o Pokémon cai abaixo de 25% de PV, mas causa confusão caso seja de Natureza Determinado, Alegre, Prudente, Travesso.","Wise Glasses":"O portador causa dano adicional igual à metade de seu bônus de proficiência, arredondado para baixo, mínimo de 1, com seus ataques à distância (uma vez por Move).","Yache Berry":"Pokémon sofre metade do dano de um Move do tipo gelo. Ativado ao receber o dano."});
 const ITENS_PMP_NOMES = Object.freeze(Object.keys(ITENS_PMP_DESCRICOES).sort((a,b)=>a.localeCompare(b,'pt-BR')));
 const ITENS_PMP_BUSCA = Object.freeze(ITENS_PMP_NOMES.map((nome) => normalizarBuscaPokedexPmp(nome)));
@@ -9656,6 +9656,12 @@ function ativarSeletorItemPokemonPmp(token) {
       }
     }
   };
+  // V41: quando a gema é consumida no Move 6, a ficha do item se atualiza.
+  abrir.addEventListener('pmp:item-pokemon-atualizado',evento=>{
+    if(String(evento.detail?.tokenId)!==String(token.id))return;
+    atual=String(evento.detail?.item||'');
+    atualizarNome();
+  });
   nome.addEventListener('click',()=>{
     if (!atual) return;
     const expandir=descricao.hidden;
@@ -11056,6 +11062,28 @@ const PMP6_PP = `${PREFIX}/golpe6PPAtual`;
 const PMP6_PPMAX = `${PREFIX}/golpe6PPMax`;
 // A modalidade de execução só é ajustável nos Moves com as duas opções explícitas.
 const PMP6_MODALIDADE = `${PREFIX}/golpe6Modalidade`;
+// V41: tipo escolhido da Arceus Plate. A gema continua optativa e só
+// é consumida depois de uma rolagem de dano concluída com sucesso.
+const PMP6_PLACA_TIPO = `${PREFIX}/golpe6ArceusPlateTipo`;
+const PMP6_ITENS_CRITICO = Object.freeze(['Scope Lens','Razor Claw','Lucky Punch','Stick','Lansat Berry']);
+const PMP6_ITENS_ESTAGIO_CONDICIONAL = Object.freeze({
+  'Absorb Bulb':'+1 ATQSP após receber dano de Água',
+  'Cell Battery':'+1 ATQ após receber dano Elétrico',
+  'Snowball':'+1 ATQ após receber dano de Gelo',
+  'Luminous Moss':'+1 DEFSP após receber dano de Água (não aumenta dano causado)',
+  'Liechi Berry':'+1 ATQ quando PV ficar abaixo de 25%',
+  'Petaya Berry':'+1 ATQSP quando PV ficar abaixo de 25%',
+  'Weakness Policy':'+2 ATQ e ATQSP após receber dano super efetivo',
+  'Throat Spray':'+1 ATQSP após usar Move sonoro'
+});
+function pmp6TipoGema(item) {
+  const tipo=String(item||'').endsWith(' Gem') ? String(item).slice(0,-4) : '';
+  return MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';
+}
+function pmp6TipoPlaca(token) {
+  const tipo=String(token?.metadata?.[PMP6_PLACA_TIPO]||'');
+  return MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';
+}
 const PMP6_PUNHO_EXTRAS = Object.freeze(['Double Iron Bash','Hammer Arm','Headlong Rush','Ice Hammer','Meteor Mash','Plasma Fists','Rage Fist','Surging Strikes','Wicked Blow']);
 const PMP6_CORTANTES = Object.freeze(['Aerial Ace','Air Cutter','Air Slash','Aqua Cutter','Behemoth Blade','Bitter Blade','Ceaseless Edge','Cross Poison','Crush Claw','Cut','Dire Claw','Dragon Claw','Fury Cutter','Kowtow Cleave','Leaf Blade','Metal Claw','Mighty Cleave','Night Slash','Population Bomb','Psycho Cut','Psyblade','Razor Leaf','Razor Shell','Sacred Sword','Secret Sword','Shadow Claw','Slash','Solar Blade','Stone Axe','Tachyon Cutter','X-Scissor']);
 const PMP6_MORDIDAS = Object.freeze(['Bite','Crunch','Fire Fang','Fishious Rend','Hyper Fang','Ice Fang','Jaw Lock','Poison Fang','Psychic Fangs','Thunder Fang']);
@@ -11105,6 +11133,29 @@ function pmp6NivelDano(move,nivel) {
   const dados=Math.trunc(Number(info?.amount)),faces=Math.trunc(Number(info?.dice_max));
   return dados>0 && faces>0 ? {dados,faces,comMod:info?.move===true,faixa} : null;
 }
+function pmp6TabelaMultigolpes(move) {
+  const desc=String(move?.descricao||'');
+  const achou=/role um d(8|20)[\s\S]*?quantidade de golpes/i.exec(desc);
+  if(!achou||!Array.isArray(move?.tabela?.Rows)||!move.tabela.Rows.length)return null;
+  if(!/cada golpe adicional|cada golpe extra/i.test(desc))return null;
+  return {faces:Number(achou[1]),linhas:move.tabela.Rows};
+}
+function pmp6QtdMultigolpes(move,resultado,comLoadedDice=false) {
+  const tabela=pmp6TabelaMultigolpes(move);
+  if(!tabela||!Number.isInteger(resultado)||resultado<1||resultado>tabela.faces)return null;
+  for(const linha of tabela.linhas){
+    const intervalo=String(linha?.[0]||'').match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+    if(!intervalo)continue;
+    const ini=Number(intervalo[1]),fim=Number(intervalo[2]||intervalo[1]);
+    if(resultado<ini||resultado>fim)continue;
+    const efeito=String(linha?.[1]||'');
+    const extra=efeito.match(/(?:mais\s+|\+\s*)(\d+)\s+(?:ataques?|golpes?)/i);
+    if(!extra)return null;
+    const original=1+Number(extra[1]);
+    return {original,total:comLoadedDice?Math.max(4,original):original,resultado,faces:tabela.faces};
+  }
+  return null;
+}
 function pmp6NormalizarAlcance(texto) {
   return String(texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 }
@@ -11152,7 +11203,13 @@ function pmp6ItemAtivo(token) {
     return nomeCanonicoItemPokemonPmp(bruto)||bruto;
   return bruto;
 }
-function pmp6TipoEfetivo(move,habilidade) {
+function pmp6TipoEfetivo(move,habilidade,token=null) {
+  // Judgment recebe o tipo da Arceus Plate equipada e configurada.
+  // Não adivinhar a placa nem converter outros Moves sem regra conhecida.
+  if(move?.id==='Judgment'&&pmp6ItemAtivo(token)==='Arceus Plate') {
+    const placa=pmp6TipoPlaca(token);
+    if(placa)return placa;
+  }
   if (habilidade==='Normalize' && !['Hidden Power','Judgment','Multi-Attack','Natural Gift','Revelation Dance','Struggle','Techno Blast','Weather Ball'].includes(move.id)) return 'Normal';
   if (move.tipo==='Normal' && PMP6_CONVERSOES[habilidade]) return PMP6_CONVERSOES[habilidade];
   return move.tipo;
@@ -11166,7 +11223,7 @@ function pmp6TalentoAtivo(token, id) {
   if (valor !== undefined && valor !== null) return valor === true || valor === 1 || valor === '1' || valor === 'true';
   return id === 'disputador' && talentosPokemonCatalogados(token).includes('Disputador');
 }
-function pmp6BonusDeDano(token, move) {
+function pmp6BonusDeDano(token, move, configUso={}) {
   const nivel=nivelPokemonPmp(token), pb=proficienciaPorNivelPokemonPmp(token);
   const poder=Object.entries(move?.poderMove||{}).filter(([a,v])=>
     ({STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'})[a] && Number.isFinite(Number(v)));
@@ -11179,7 +11236,11 @@ function pmp6BonusDeDano(token, move) {
   const modalidade=pmp6ModalidadeDoMove(move);
   const precisao=normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres');
   const habilidade=pmp6HabilidadeAtiva(token),item=pmp6ItemAtivo(token);
-  const tipo=pmp6TipoEfetivo(move,habilidade),stab=tiposAtivosPokemonPmp(token).includes(tipo);
+  const tipo=pmp6TipoEfetivo(move,habilidade,token);
+  const tipoPlaca=item==='Arceus Plate'?pmp6TipoPlaca(token):'';
+  // Quando Arceus usa sua placa, a tipagem também passa a ser a da placa.
+  const arceusComPlaca=Boolean(tipoPlaca)&&/arceus/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''));
+  const stab=arceusComPlaca ? tipo===tipoPlaca : tiposAtivosPokemonPmp(token).includes(tipo);
   const componentes=[],notas=[];
   // V39: efeitos de itens que acrescentam PROFICIÊNCIA são bônus fixos
   // independentes — NÃO se convertem em pontos de amplificação.
@@ -11239,9 +11300,22 @@ function pmp6BonusDeDano(token, move) {
     cd+=1;
     notas.push('Wide Lens: +1 na jogada de ataque (BA) ou na CD da salvaguarda, conforme o Move.');
   }
-  if(item==='Choice Band'&&corpo){add(2,'Choice Band');notas.push('Choice Band: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
-  if(item==='Choice Specs'&&!corpo){add(2,'Choice Specs');notas.push('Choice Specs: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
+  if(item==='Choice Band'&&corpo){add(1,'Choice Band');notas.push('Choice Band: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
+  if(item==='Choice Specs'&&!corpo){add(1,'Choice Specs');notas.push('Choice Specs: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
   if(PMP6_TIPOS_ITENS[item]===tipo)add(1,item);
+  else if(PMP6_TIPOS_ITENS[item])notas.push(`${item}: sem bônus, este Move é ${tipo} e não ${PMP6_TIPOS_ITENS[item]}.`);
+  // Gems são opcionais: armá-las na interface é necessário para ganhar +1 ponto.
+  // A remoção do item é feita SOMENTE depois da rolagem de dano bem-sucedida.
+  const tipoGema=pmp6TipoGema(item);
+  const gemaElegivel=Boolean(tipoGema)&&tipoGema===tipo;
+  const gemaAplicada=gemaElegivel&&configUso.consumirGema===true;
+  if(gemaAplicada){
+    add(1,item);
+    notas.push(`${item}: +1 ponto por consumo voluntário; será retirada após rolar dano.`);
+  }else if(tipoGema){
+    notas.push(gemaElegivel?`${item}: marque USAR GEMA para adicionar +1 ponto e consumi-la ao rolar o dano.`:
+      `${item}: não se aplica; exige um Move ${tipoGema} (tipo atual: ${tipo}).`);
+  }
   // Itens lendários: respeitar também a espécie especificada no catálogo.
   const especieItem=String(token?.metadata?.[META_POKEMON_ESPECIE]||'');
   if(item==='Adamant Orb'&&/dialga/i.test(especieItem)&&['Steel','Dragon'].includes(tipo))add(1,item);
@@ -11253,8 +11327,14 @@ function pmp6BonusDeDano(token, move) {
     notas.push(`${item}: não aplicado; o Pokémon não pertence à espécie exigida pelo item.`);
   if(['Máscara Alicerce','Máscara Fornalha','Máscara Nascente'].includes(item) &&
       /ogerpon/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''))) add(1,item);
-  if(item==='Arceus Plate')notas.push('Arceus Plate: selecione/confirme manualmente o tipo da placa antes de atribuir +1 ponto.');
-  if(item.endsWith(' Gem') && item.slice(0,-4)===tipo)notas.push('Gema: +1 ponto somente quando consumida; não é aplicada/consumida automaticamente.');
+  if(item==='Arceus Plate') {
+    if(!tipoPlaca)notas.push('Arceus Plate: escolha o tipo da placa na caixa acima para ativar +1 ponto.');
+    else if(tipo===tipoPlaca)add(1,'Arceus Plate');
+    else notas.push(`Arceus Plate (${tipoPlaca}): este Move é ${tipo}; nenhum bônus de dano.`);
+  }
+  if(PMP6_ITENS_ESTAGIO_CONDICIONAL[item])notas.push(`${item}: ${PMP6_ITENS_ESTAGIO_CONDICIONAL[item]}. Ative o estágio no painel de buffs depois de cumprir a condição; não ativar automaticamente por equipar.`);
+  if(PMP6_ITENS_CRITICO.includes(item))notas.push(`${item}: modifica a margem de crítico, não adiciona diretamente dados ou bônus fixo ao dano. A verificação de crítico continua manual neste experimento.`);
+  if(item==='Loaded Dice')notas.push('Loaded Dice: garante no mínimo 4 acertos nos Moves de múltiplos golpes. Cada golpe deve ser resolvido conforme a descrição; a quantidade de acertos ainda requer controle manual.');
   if(habilidade==='Adaptability'&&stab)add(1,'Adaptability');
   if(habilidade==='Iron Fist'&&(pmp6EhSoco(move)||move.id==='Sky Uppercut'))add(1,'Iron Fist');
   if(habilidade==='Tough Claws'&&corpo)add(1,'Tough Claws');
@@ -11364,6 +11444,7 @@ function pmp6BonusDeDano(token, move) {
     ba:modificadorAcerto,cd,save:PMP6_SAVE_PT[move.salvaguarda]||move.salvaguarda||'',
     dados:quantidade,faces,modDano,queimado,pontos:Math.round(pontos*2)/2,
     dadosOrbComVantagem,bonusMeiaProf,itensBonusProf,
+    gemaElegivel,gemaAplicada,tipoGema,tipoPlaca,
     modalidadeMista:modalidade.misto,categoriaDano:corpo?'Corpo a corpo':'À distância',danoMetadeAlcance,
     buffIdDano,estagioDano,bonusBuff,
     mestreCorpo,mestreDistancia,investidaPoderosa,disputador,bonusTalentosDano,bonusMestreCDFalha,talentosAplicados,
@@ -11392,11 +11473,21 @@ function htmlMove6Pmp(token) {
         </div>
         <div id="pmp6BonusEstagio" class="pmp6BonusEstagio" aria-live="polite"></div>
         <div id="pmp6ItemEquipado" class="pmp6ItemEquipado" aria-live="polite">🎒 Consultando equipamento...</div>
+        <label id="pmp6GemaControle" class="pmp6GemaControle" hidden>
+          <input id="pmp6UsarGema" type="checkbox" data-no-autosave="1"> 💎 USAR E CONSUMIR GEMA NO PRÓXIMO DANO (+1 AMP)
+        </label>
+        <div id="pmp6PlacaControle" class="pmp6PlacaControle" hidden>
+          <label for="pmp6TipoPlaca">🟦 TIPO DA ARCEUS PLATE</label>
+          <select id="pmp6TipoPlaca" data-no-autosave="1"><option value="">Selecione o tipo...</option>
+            ${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${esc(t)}">${esc(PMP_TIPOS_PTBR?.[t]||t)}</option>`).join('')}
+          </select>
+        </div>
         <div id="pmp6TalentosAtivos" class="pmp6TalentosAtivos" aria-live="polite" hidden></div>
         <div class="pmp6DuasColunas">
           <div class="pmp6Coluna"><small id="pmp6RotuloAtaque">BA AUTOMÁTICO</small><strong id="pmp6BA">—</strong><button type="button" id="pmp6RolarBA">🎲 ROLAR ACERTO</button></div>
           <div class="pmp6Coluna"><small>DANO AUTOMÁTICO</small><strong id="pmp6Dano">—</strong><button type="button" id="pmp6RolarDano">🎲 ROLAR DANO</button></div>
         </div>
+        <button type="button" id="pmp6RolarExtras" class="pmp6RolarExtras" hidden>🎲 DEPOIS DE ACERTAR: ROLAR GOLPES ADICIONAIS</button>
         <div id="pmp6ConsequenciaCD" class="pmp6ConsequenciaCD" hidden></div>
         <div class="pmp6AmpLinha"><strong id="pmp6Amp">AMPLIFICAÇÃO 0</strong><span id="pmp6Fontes"></span></div>
         <div id="pmp6Resultado" role="status" aria-live="polite"></div>
@@ -11432,6 +11523,12 @@ const ESTILO_PMP6 = `<style>
  #app .pmp6BonusEstagio{margin:3px 0 9px;padding:6px 8px;border-radius:7px;background:#e9f7ff;border:1px solid #67bded;color:#075284;font-size:10px;font-weight:900;}
   #app .pmp6ItemEquipado{margin:3px 0 9px;padding:7px 9px;border-radius:7px;background:#f3ffef;border:1px solid #61a95c;color:#23531f;font-size:11px;font-weight:900;line-height:1.5;white-space:pre-line;}
   #app.temaEscuroFicha .pmp6ItemEquipado{background:#092b28!important;border-color:#38bd99!important;color:#edfff5!important;-webkit-text-fill-color:#edfff5!important;}
+  #app .pmp6GemaControle,#app .pmp6PlacaControle{display:flex;align-items:center;gap:8px;padding:8px 9px;margin:5px 0 9px;border:1px solid #138ec4;border-radius:9px;background:#e7f9ff;color:#16405a;font-size:11px;font-weight:850;line-height:1.4;}
+  #app .pmp6GemaControle[hidden],#app .pmp6PlacaControle[hidden]{display:none!important;}
+  #app .pmp6GemaControle input{width:18px!important;height:18px!important;min-height:18px!important;padding:0!important;flex:0 0 18px;accent-color:#077bbc;}
+  #app .pmp6PlacaControle{flex-wrap:wrap;justify-content:space-between;}
+  #app .pmp6PlacaControle select{width:min(210px,100%);min-height:32px!important;}
+  #app.temaEscuroFicha .pmp6GemaControle,#app.temaEscuroFicha .pmp6PlacaControle{background:#0b2946!important;border-color:#29c9ff!important;color:#ecfaff!important;-webkit-text-fill-color:#ecfaff!important;}
  #app.temaEscuroFicha .pmp6ModoEscolha,#app.temaEscuroFicha .pmp6BonusEstagio{background:#0a2744!important;color:#eaf9ff!important;border-color:#19aff1!important;}
  #app.temaEscuroFicha .pmp6ModoEscolha>span{color:#eaf9ff!important;}
  #app .pmp6TalentosAtivos{background:#eef7ff;border:1px solid #55aee6;border-radius:8px;color:#064d79;padding:8px 9px;font-size:10px;font-weight:850;line-height:1.55;margin:-2px 0 9px;white-space:pre-line;}
@@ -11451,6 +11548,8 @@ const ESTILO_PMP6 = `<style>
  #app .pmp6Rodape{display:block;font-size:9px;color:#617b91;line-height:1.4;margin-top:8px;}
  #app .pmp6ConsequenciaCD{margin:8px 0 0;padding:8px;border:1px solid #218bcf;border-radius:8px;background:#e6f5ff;color:#063e68;font-size:10px;font-weight:800;line-height:1.5;white-space:pre-line;}
  #app .pmp6ConsequenciaCD[hidden]{display:none!important;}
+ #app button.pmp6RolarExtras{width:100%!important;min-height:39px!important;margin:7px 0!important;padding:8px!important;border:1px solid #0e8ad4!important;background:#0e365b!important;color:#fff!important;font-size:11px!important;font-weight:900!important;}
+ #app button.pmp6RolarExtras[hidden]{display:none!important;}
  #app.temaEscuroFicha .pmp6ConsequenciaCD{background:#0b2742!important;color:#f2fbff!important;border-color:#12b7f5!important;}
  #app.temaEscuroFicha .pmp6Coluna small,#app.temaEscuroFicha .pmp6LinhaInfo,#app.temaEscuroFicha #pmp6RotuloAtaque{color:#e9f8ff!important;}
 
@@ -11469,7 +11568,7 @@ const ESTILO_PMP6 = `<style>
 function ativarMove6Pmp(token) {
   const q=id=>document.getElementById(id), card=q('pmp6Card'), modal=q('pmp6Modal'), busca=q('pmp6Busca');
   if(!card||!modal||!busca)return;
-  let ocupado=false,achados=[],atual=pmp6Estado(token);
+  let ocupado=false,achados=[],atual=pmp6Estado(token),gemaArmada=false;
   const nome=q('pmp6Nome'),lupa=q('pmp6Lupa'),resultados=q('pmp6Resultados'),contador=q('pmp6Contador');
   const fechar=()=>{modal.hidden=true;busca.value='';};
   const filtrar=()=>{
@@ -11485,13 +11584,17 @@ function ativarMove6Pmp(token) {
     ocupado=valor;
     q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);
     q('pmp6RolarDano').disabled=valor||!atual.move;
+    q('pmp6RolarExtras').disabled=valor||!atual.move;
   };
   function renderizar(){
     atual=pmp6Estado(token);
-    const m=atual.move,info=m?pmp6BonusDeDano(token,m):null;
+    const m=atual.move,info=m?pmp6BonusDeDano(token,m,{consumirGema:gemaArmada}):null;
     nome.textContent=m?.nome||'Selecionar Move de BA ou CD...';
     lupa.hidden=!!m;
     q('pmp6Dados').hidden=!m;
+    const tabelaGolpes=m?pmp6TabelaMultigolpes(m):null;
+    q('pmp6RolarExtras').hidden=!tabelaGolpes;
+    if(tabelaGolpes)q('pmp6RolarExtras').textContent=`🎲 APÓS ACERTAR: ROLAR d${tabelaGolpes.faces} PARA GOLPES${info?.item==='Loaded Dice'?' (MÍN. 4)':''}`;
     if(!m){bloquear(ocupado);return;}
     const cd=info?.modo==='cd';
     const modoEscolha=q('pmp6ModoEscolha');
@@ -11507,10 +11610,18 @@ function ativarMove6Pmp(token) {
       q('pmp6BonusEstagio').textContent=`${info.categoriaDano} · ${label} ${estagio>=0?'+':''}${estagio} estágio(s) → ${info.bonusBuff>=0?'+':''}${info.bonusBuff} no dano`;
     } else q('pmp6BonusEstagio').textContent='';
     const itemAtivo=info?.item||'';
+    const controleGema=q('pmp6GemaControle'),controlePlaca=q('pmp6PlacaControle');
+    controleGema.hidden=!info?.gemaElegivel;
+    if(!info?.gemaElegivel)gemaArmada=false;
+    q('pmp6UsarGema').checked=Boolean(info?.gemaElegivel&&gemaArmada);
+    controlePlaca.hidden=itemAtivo!=='Arceus Plate';
+    q('pmp6TipoPlaca').value=info?.tipoPlaca||'';
     const bonusEquipamento=info?.itensBonusProf?.reduce((s,i)=>s+Number(i.valor||0),0)||0;
+    const amplificacaoItem=(info?.componentes||[]).filter(c=>c.startsWith(`${itemAtivo} +`));
+    const resumoItem=bonusEquipamento?`+${bonusEquipamento} dano fixo`:amplificacaoItem.length
+      ? amplificacaoItem.join(' · '):info?.notas?.find(n=>n.startsWith(`${itemAtivo}:`))||'Sem aumento de dano para este Move';
     q('pmp6ItemEquipado').textContent=itemAtivo
-      ? `🎒 EQUIPADO: ${itemAtivo}${bonusEquipamento?` • +${bonusEquipamento} de dano fixo neste Move`:''}${info?.notas?.some(n=>n.includes('não se aplica'))?' • sem bônus neste Move':''}`
-      : '🎒 EQUIPADO: nenhum item';
+      ? `🎒 EQUIPADO: ${itemAtivo} • ${resumoItem}` : '🎒 EQUIPADO: nenhum item';
     const painelTalentos=q('pmp6TalentosAtivos');
     painelTalentos.hidden=!info?.talentosAplicados.length;
     painelTalentos.textContent=info?.talentosAplicados.join('\n')||'';
@@ -11539,6 +11650,7 @@ function ativarMove6Pmp(token) {
   card.addEventListener('pmp:item-pokemon-atualizado',evento=>{
     if(String(evento.detail?.tokenId)!==String(token.id))return;
     token.metadata[META_ITEM_POKEMON_CATALOGO]=String(evento.detail?.item||'');
+    gemaArmada=false;
     renderizar();
   });
   const salvar=async patch=>{
@@ -11549,6 +11661,18 @@ function ativarMove6Pmp(token) {
     });
     Object.assign(token.metadata,patch);
   };
+  q('pmp6UsarGema').addEventListener('change',evento=>{
+    gemaArmada=Boolean(evento.target.checked);renderizar();
+  });
+  q('pmp6TipoPlaca').addEventListener('change',async evento=>{
+    if(ocupado)return;
+    const tipo=String(evento.target.value||'');
+    if(tipo&&!MEGA_TIPOS_VALIDOS.includes(tipo))return;
+    bloquear(true);
+    try{await salvar({[PMP6_PLACA_TIPO]:tipo});informar(tipo?`Arceus Plate configurada para ${tipo}.`:'Tipo da Arceus Plate removido.');}
+    catch(err){informar('Erro ao salvar placa: '+String(err?.message||err));}
+    finally{bloquear(false);renderizar();}
+  });
   nome.addEventListener('click',abrir);lupa.addEventListener('click',abrir);
   q('pmp6Fechar').addEventListener('click',fechar);
   modal.addEventListener('click',e=>{if(e.target===modal)fechar();});
@@ -11619,7 +11743,7 @@ function ativarMove6Pmp(token) {
       const novo=await pegarTokenAtualizado(token.id);if(!novo)throw new Error('Pokémon não encontrado.');
       Object.assign(token.metadata,novo.metadata);atual=pmp6Estado(token);
       if(!atual.move)throw new Error('Selecione primeiro um Move de BA ou CD.');
-      const c=pmp6BonusDeDano(token,atual.move);if(!c)throw new Error('Não foi possível calcular o dano.');
+      const c=pmp6BonusDeDano(token,atual.move,{consumirGema:gemaArmada});if(!c)throw new Error('Não foi possível calcular o dano.');
       const dadosFormula=`${c.dados}d${c.faces}`;
       let maior=0,detalhesDados='';
       if(c.dadosOrbComVantagem>0){
@@ -11655,8 +11779,41 @@ function ativarMove6Pmp(token) {
       const detalhamentoItem=c.itensBonusProf?.length
         ? `\n🎒 ${c.itensBonusProf.map(i=>`${i.nome}: +${i.valor} dano fixo`).join(' • ')}`
         : c.item ? `\n🎒 Item equipado: ${c.item}` : '';
-      informar(`🎲 ${detalhesDados}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${totalBase} DANO BASE · Amp ${String(c.pontos).replace('.',',')}${detalhamentoItem}${saveInfo}`);
+      let consumoInfo='';
+      if(c.gemaAplicada){
+        // Se a rede falhar ao salvar o consumo, ainda informar o dano já rolado.
+        // Nunca declarar que a Gema desapareceu se o Owlbear não confirmou isso.
+        try{
+          await salvar({[META_ITEM_POKEMON_CATALOGO]:''});
+          gemaArmada=false;
+          const seletor=document.getElementById('pokemonItemAbrir');
+          if(seletor)seletor.dispatchEvent(new CustomEvent('pmp:item-pokemon-atualizado',{
+            detail:{tokenId:String(token.id),item:''}
+          }));
+          consumoInfo=`\n💎 ${c.item} consumida e retirada do slot.`;
+        }catch(erro){
+          consumoInfo=`\n⚠️ ${c.item} aplicada no dano, mas falhou salvar o consumo. Retire o item manualmente antes do próximo Move: ${String(erro?.message||erro)}`;
+        }
+      }
+      informar(`🎲 ${detalhesDados}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${totalBase} DANO BASE · Amp ${String(c.pontos).replace('.',',')}${detalhamentoItem}${saveInfo}${consumoInfo}`);
     }catch(err){console.error('Move 6 dano:',err);informar('Erro: '+(err.message||String(err)));}
+    finally{bloquear(false);renderizar();}
+  });
+  q('pmp6RolarExtras').addEventListener('click',async()=>{
+    if(ocupado)return;bloquear(true);
+    try{
+      const novo=await pegarTokenAtualizado(token.id);
+      if(!novo)throw new Error('Pokémon não encontrado.');
+      Object.assign(token.metadata,novo.metadata);atual=pmp6Estado(token);
+      const tabela=pmp6TabelaMultigolpes(atual.move);
+      if(!tabela)throw new Error('Move sem tabela de golpes extras válida.');
+      const face=await rolarNoDicePlusComResultado(`1d${tabela.faces}`,atual.move.id,'Move 6 · Quantidade de golpes');
+      if(face===null){informar('Rolagem de múltiplos golpes cancelada.');return;}
+      const usarLoaded=pmp6ItemAtivo(token)==='Loaded Dice';
+      const dados=pmp6QtdMultigolpes(atual.move,Math.trunc(Number(face)),usarLoaded);
+      if(!dados)throw new Error('Resultado não corresponde à tabela do Move.');
+      informar(`🎲 GOLPES: d${dados.faces} = ${dados.resultado} → ${dados.original} golpe(s) previstos.${usarLoaded?` Loaded Dice: mínimo 4 → ${dados.total} golpe(s).`:''}\nAo acertar o 1º golpe, os ${dados.total-1} extras acertam automaticamente e causam 1d4 CADA, com d20 de crítico separado por golpe. Não somar novamente bônus do item em cada golpe.`);
+    }catch(err){informar('Erro na tabela de golpes: '+String(err?.message||err));}
     finally{bloquear(false);renderizar();}
   });
   // Os botões de talentos são registrados mais adiante pela aba antiga.
