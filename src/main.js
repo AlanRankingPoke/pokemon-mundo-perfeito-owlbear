@@ -405,9 +405,14 @@ function calculaHpPokemonPmp(token,criarDados=false) {
  const conMod=modificadorPorStatus(statusBaseDoToken(token,'con')+(bonusAtributosTalentosPmp(token).con||0)+bonusStatusMegaDoToken(token,'con'));
  const originalMod=modificadorPorStatus(conEspecie);
  const nivelCon= lvl < ano ? ano : lvl;
- const conRetro=(conMod-originalMod)*ano;
+ // Constituição retroativa: o HP de referência já inclui a CON original
+ // nos níveis mínimos. Reconstituímos o avanço com essa CON original e
+ // aplicamos a diferença do modificador atual a TODOS os níveis do Pokémon.
+ // Ex.: nível 11, CON 15 (+2) -> CON 16 (+3) = +11 HP máximo.
+ // A mudança inversa retira 11; os dados de vida previamente rolados permanecem.
+ const conRetro=(conMod-originalMod)*lvl;
  const ganhoDados=rolls.slice(0,qtd).reduce((s,r)=>s+(Number(r)||0),0);
- const ganhoCon=Math.max(0,qtd)*conMod;
+ const ganhoCon=Math.max(0,qtd)*originalMod;
  const bonusRobusto=bonusRobustoPmp(token);
  const bonusLealdade=bonusHpLealdadePmp(token);
  const hp=Math.max(1,Math.trunc(base+conRetro+ganhoDados+ganhoCon+bonusRobusto+bonusLealdade));
@@ -9986,6 +9991,56 @@ function ativarProficienciaAutomaticaPokemonPmp(token) {
  campoNivel.addEventListener('change',atualizar);
 }
 
+
+// V35: prévia instantânea do HP retroativo quando a CON muda na ficha Pokémon.
+// Usa o histórico de dados já armazenado; não sorteia dados e não grava metadados.
+// O autosave normal continua responsável por persistir os atributos/HP e o HUD.
+function ativarPreviaHpConRetroativoPmp(token) {
+ const campoCon=document.getElementById('status-con');
+ const campoNivel=document.getElementById('nivelPokemon');
+ const campoHpMax=document.getElementById('hpMax');
+ const campoHpAtual=document.getElementById('hpAtual');
+ if(!campoCon||!campoHpMax||!campoHpAtual||!dadoVidaPokemonPmp(token))return;
+ const chaveMax=`${PREFIX}/hpMax`, chaveAtual=`${PREFIX}/hpAtual`;
+ let metaMax=Number(token.metadata?.[chaveMax]);
+ let metaAtual=Number(token.metadata?.[chaveAtual]);
+ let danoPreservado=Number.isFinite(metaMax)&&Number.isFinite(metaAtual)
+   ?Math.max(0,metaMax-metaAtual)
+   :Math.max(0,(Number(campoHpMax.value)||0)-(Number(campoHpAtual.value)||0));
+ const atualizarDanoManual=()=>{
+   const max=Number(campoHpMax.value), atual=Number(campoHpAtual.value);
+   if(Number.isFinite(max)&&Number.isFinite(atual))danoPreservado=Math.max(0,max-atual);
+ };
+ campoHpAtual.addEventListener('input',atualizarDanoManual);
+ campoHpAtual.addEventListener('change',atualizarDanoManual);
+ const atualizar=()=>{
+   // Se a cena já salvou um novo HP (ex.: dano ou cura), use essa referência.
+   const novoMetaMax=Number(token.metadata?.[chaveMax]);
+   const novoMetaAtual=Number(token.metadata?.[chaveAtual]);
+   if(Number.isFinite(novoMetaMax)&&Number.isFinite(novoMetaAtual)
+      &&(novoMetaMax!==metaMax||novoMetaAtual!==metaAtual)){
+     metaMax=novoMetaMax;metaAtual=novoMetaAtual;
+     danoPreservado=Math.max(0,novoMetaMax-novoMetaAtual);
+   }
+   const con=Number(String(campoCon.value||'').replace(',','.'));
+   if(!Number.isFinite(con)||campoCon.value.trim()==='')return;
+   // Se o nível foi alterado simultaneamente, aguardamos o autosave rolar
+   // seus novos dados de HP para não exibir um total incompleto.
+   const nivelTela=Number(campoNivel?.value);
+   if(campoNivel&&Number.isFinite(nivelTela)&&nivelTela!==nivelPokemonPmp(token))return;
+   const talentCon=bonusAtributosTalentosPmp(token).con||0;
+   const megaCon=bonusStatusMegaDoToken(token,'con');
+   const metadataTemporaria={...token.metadata,
+     [`${PREFIX}/status-con`]:Math.trunc(con-talentCon-megaCon)};
+   const calculo=calculaHpPokemonPmp({metadata:metadataTemporaria},false);
+   if(!calculo||calculo.faltando>0)return;
+   campoHpMax.value=String(calculo.hp);
+   campoHpAtual.value=String(Math.max(0,calculo.hp-danoPreservado));
+ };
+ campoCon.addEventListener('input',atualizar);
+ campoCon.addEventListener('change',atualizar);
+}
+
 function mostrarFichaPokemon(token) { const app = document.querySelector("#app");
 const megaAtivaStatus = megaAtivaNoToken(token);
 const megaDistribuicaoStatus = distribuicaoMegaDoToken(token);
@@ -10475,6 +10530,7 @@ ativarSeletorHabilidadePokemonPmp(token);
 ativarSeletorItemPokemonPmp(token);
 ativarCalculoStatusPokemon();
 ativarIndicadoresBonusStatusPokemon(token);
+ativarPreviaHpConRetroativoPmp(token);
 ativarLealdadeHpPokemonPmp(token);
 ativarRolagensSalvaguarda(token);
 ativarProficienciaAutomaticaPokemonPmp(token);
@@ -10955,14 +11011,16 @@ function ativarSeletorMovesPokemonPmp(token) {
 }
 // ===== FIM CATÁLOGO PMP PARA OS 5 MOVES =====
 
-// ===== V31: 6º MOVE EXPERIMENTAL — SOMENTE BA PURO =====
+// ===== V33: 6º MOVE EXPERIMENTAL — BA PURO E CD PURA COM DANO =====
 // Não altera nenhuma das cinco áreas antigas. Todas as rolagens são calculadas com
 // os dados estruturados da PokédexPMP e as regras de acúmulo fornecidas pela mesa.
 const PMP6_ID = `${PREFIX}/golpe6CatalogoId`;
 const PMP6_PP = `${PREFIX}/golpe6PPAtual`;
 const PMP6_PPMAX = `${PREFIX}/golpe6PPMax`;
+// A modalidade de execução só é ajustável nos Moves com as duas opções explícitas.
+const PMP6_MODALIDADE = `${PREFIX}/golpe6Modalidade`;
 const PMP6_PUNHO_EXTRAS = Object.freeze(['Double Iron Bash','Hammer Arm','Headlong Rush','Ice Hammer','Meteor Mash','Plasma Fists','Rage Fist','Surging Strikes','Wicked Blow']);
-const PMP6_CORTANTES = Object.freeze(['Aerial Ace','Air Cutter','Air Slash','Aqua Cutter','Behemoth Blade','Bitter Blade','Ceaseless Edge','Cross Poison','Crush Claw','Cut','Dire Claw','Dragon Claw','Fury Cutter','Kowtow Cleave','Leaf Blade','Metal Claw','Mighty Cleave','Night Slash','Psycho Cut','Psyblade','Razor Leaf','Razor Shell','Sacred Sword','Slash','Solar Blade','Stone Axe','X-Scissor']);
+const PMP6_CORTANTES = Object.freeze(['Aerial Ace','Air Cutter','Air Slash','Aqua Cutter','Behemoth Blade','Bitter Blade','Ceaseless Edge','Cross Poison','Crush Claw','Cut','Dire Claw','Dragon Claw','Fury Cutter','Kowtow Cleave','Leaf Blade','Metal Claw','Mighty Cleave','Night Slash','Population Bomb','Psycho Cut','Psyblade','Razor Leaf','Razor Shell','Sacred Sword','Secret Sword','Shadow Claw','Slash','Solar Blade','Stone Axe','Tachyon Cutter','X-Scissor']);
 const PMP6_MORDIDAS = Object.freeze(['Bite','Crunch','Fire Fang','Fishious Rend','Hyper Fang','Ice Fang','Jaw Lock','Poison Fang','Psychic Fangs','Thunder Fang']);
 const PMP6_TIPOS_ITENS = Object.freeze({
   'Black Belt':'Fighting','Black Glasses':'Dark','Charcoal':'Fire','Dragon Fang':'Dragon',
@@ -10972,9 +11030,20 @@ const PMP6_TIPOS_ITENS = Object.freeze({
   'Spell Tag':'Ghost','Twisted Spoon':'Psychic'
 });
 const PMP6_CONVERSOES = Object.freeze({Aerilate:'Flying',Galvanize:'Electric',Pixilate:'Fairy',Refrigerate:'Ice',Dragonize:'Dragon'});
-const PMP6_MOVES = Object.freeze(POKEMON_MOVES_CATALOGO.filter(m => m.ataque === true && !m.salvaguarda &&
-  m.dano && typeof m.dano==='object' && m.poderMove && Object.keys(m.poderMove).some(a=>a!=='None') &&
+// Ainda não entram golpes que simultaneamente usam BA e CD.
+// Golpes de CD precisam causar dano descrito no catálogo (exclui curas sem dano,
+// mesmo quando o arquivo traz dados no campo Damage, como Ingrain).
+const PMP6_MOVES = Object.freeze(POKEMON_MOVES_CATALOGO.filter(m =>
+  (m.ataque === true && !m.salvaguarda) || (m.salvaguarda && m.ataque !== true && /dano/i.test(m.descricao||''))
+).filter(m => m.dano && typeof m.dano==='object' && m.poderMove &&
+  Object.keys(m.poderMove).some(a=>a!=='None') &&
   Object.values(m.dano).some(d=>Number(d?.amount)>0 && Number(d?.dice_max)>0)));
+const PMP6_SAVE_PT = Object.freeze({STR:'FOR',DEX:'DES',CON:'CON',INT:'INT',WIS:'SAB',CHA:'CAR'});
+function pmp6ModoMove(move) { return move?.salvaguarda && move?.ataque!==true ? 'cd' : 'ba'; }
+function pmp6SucessoMetade(move) {
+  const t=String(move?.descricao||'').toLowerCase();
+  return /metade (?:do |desse |deste )?dano|metade disso|metade do que sofreu|metade dessa quantidade|metade em (?:um |caso de )?sucesso/.test(t);
+}
 const PMP6_MOVES_INDICE = new Map(PMP6_MOVES.map(m=>[m.id,m]));
 // NÃO consultar PMP_TIPOS_PTBR durante a inicialização do módulo:
 // a tabela de traduções é declarada mais adiante no código legado.
@@ -10999,12 +11068,27 @@ function pmp6NivelDano(move,nivel) {
   const dados=Math.trunc(Number(info?.amount)),faces=Math.trunc(Number(info?.dice_max));
   return dados>0 && faces>0 ? {dados,faces,comMod:info?.move===true,faixa} : null;
 }
-function pmp6EhCorpoACorpo(move) {
-  const alcance=String(move?.alcance||'').toLowerCase();
-  const descricao=String(move?.descricao||'').toLowerCase();
-  if (descricao.includes('faça um ataque corpo a corpo') || descricao.includes('faça um ataque físico') || descricao.includes('faça um ataque físico corpo a corpo')) return true;
-  if (descricao.includes('faça um ataque à distância') || descricao.includes('faça um ataque a distância')) return false;
-  return alcance.includes('corpo a corpo');
+function pmp6NormalizarAlcance(texto) {
+  return String(texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+}
+function pmp6ModalidadeDoMove(move) {
+  const alcance=pmp6NormalizarAlcance(move?.alcance);
+  const descricao=pmp6NormalizarAlcance(move?.descricao);
+  // Só é misto quando a DESCRIÇÃO permite explicitamente escolher como atacar.
+  // 'Corpo a corpo / 40 pés' sozinho frequentemente indica teleporte, avanço
+  // ou alcance estendido, não um ataque à distância.
+  const misto=/corpo a corpo ou (?:a )?distancia\b/.test(descricao) &&
+    /(?:faca|realize|efetue|ataques?)/.test(descricao);
+  if(misto)return {misto:true,corpoPadrao:true};
+  if(/faca (?:um|dois|uma) ataques? (?:fisico[s]? )?a distancia|faca uma rolagem de ataque a distancia|ataque fisico a distancia/.test(descricao))
+    return {misto:false,corpoPadrao:false};
+  if(/faca (?:um|dois|uma) ataques? (?:fisico[s]? )?corpo a corpo|realize (?:um|uma) (?:rolagem de )?ataque corpo a corpo/.test(descricao))
+    return {misto:false,corpoPadrao:true};
+  return {misto:false,corpoPadrao:alcance.includes('corpo a corpo') && !alcance.includes('situacional')};
+}
+function pmp6EhCorpoACorpo(move,token=null) {
+  const alcance=pmp6ModalidadeDoMove(move);
+  return alcance.misto ? token?.metadata?.[PMP6_MODALIDADE]!=='distancia' : alcance.corpoPadrao;
 }
 function pmp6EhSoco(move) {
   return /punch/i.test(move?.id||'') || PMP6_PUNHO_EXTRAS.includes(move?.id);
@@ -11023,71 +11107,110 @@ function pmp6TipoEfetivo(move,habilidade) {
 }
 function pmp6BonusDeDano(token, move) {
   const nivel=nivelPokemonPmp(token), pb=proficienciaPorNivelPokemonPmp(token);
-  const poder=Object.entries(move.poderMove||{}).filter(([atributo,pen])=>
-    ({STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'})[atributo] && Number.isFinite(Number(pen)));
-  if (!poder.length) return null;
-  const opcoes=poder.map(([sigla,desconto])=>{
-    const id={STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'}[sigla];
-    return {atributo:id,sigla,mod:modificadorPorStatus(statusTotalDoToken(token,id)),ajuste:Number(desconto)};
+  const poder=Object.entries(move?.poderMove||{}).filter(([a,v])=>
+    ({STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'})[a] && Number.isFinite(Number(v)));
+  if(!poder.length) return null;
+  const opcoes=poder.map(([sigla,ajuste])=>{
+    const atributo={STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'}[sigla];
+    return {atributo,sigla,mod:modificadorPorStatus(statusTotalDoToken(token,atributo)),ajuste:Number(ajuste)};
   }).sort((a,b)=>(b.mod+b.ajuste)-(a.mod+a.ajuste));
-  const escolhido=opcoes[0], corpo=pmp6EhCorpoACorpo(move);
+  const escolhido=opcoes[0], corpo=pmp6EhCorpoACorpo(move,token), modo=pmp6ModoMove(move);
+  const modalidade=pmp6ModalidadeDoMove(move);
   const precisao=normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres');
-  const habilidade=pmp6HabilidadeAtiva(token), item=pmp6ItemAtivo(token);
-  const tipo=pmp6TipoEfetivo(move,habilidade), stab=tiposAtivosPokemonPmp(token).includes(tipo);
-  const componentes=[], notas=[];
-  let pontos=0, bonusFixo=0, modificadorAcerto=escolhido.mod+escolhido.ajuste+pb+precisao;
-  const add=(valor,rotulo)=>{pontos+=valor;componentes.push(`${rotulo} +${String(valor).replace('.',',')}`);};
+  const habilidade=pmp6HabilidadeAtiva(token),item=pmp6ItemAtivo(token);
+  const tipo=pmp6TipoEfetivo(move,habilidade),stab=tiposAtivosPokemonPmp(token).includes(tipo);
+  const componentes=[],notas=[];
+  let pontos=0,bonusFixo=0,modificadorAcerto=escolhido.mod+escolhido.ajuste+pb+precisao;
+  // Precisão não altera CD; somente BA. Um ajuste de Move Power, sim.
+  const cd=8+escolhido.mod+escolhido.ajuste+pb;
+  const add=(v,nome)=>{pontos+=v;componentes.push(`${nome} +${String(v).replace('.',',')}`);};
   if(stab)add(1,'STAB');
   if(megaAtivaNoToken(token))add(1,'Mega');
-  if(item==='Life Orb'){add(1,'Life Orb');notas.push('Life Orb: dano de recuo não aplicado automaticamente nesta versão.');}
-  if(item==='Punching Glove' && pmp6EhSoco(move)){
-    add(.5,'Punching Glove');
-    notas.push('Punching Glove: +0,5 ponto conforme a regra definida nesta mesa.');
-  }
+  if(item==='Life Orb'){add(1,'Life Orb');notas.push('Life Orb: o recuo após causar dano ainda é manual.');}
+  if(item==='Punching Glove'&&pmp6EhSoco(move)){add(.5,'Punching Glove');notas.push('Punching Glove: +0,5 de amplificação conforme a regra definida pela mesa.');}
   if(item==='Muscle Band'&&corpo)add(.5,'Muscle Band');
   if(item==='Wise Glasses'&&!corpo)add(.5,'Wise Glasses');
-  if(item==='Choice Band'&&corpo){add(2,'Choice Band');notas.push('Choice Band: restrição ao primeiro Move deve ser respeitada pelo jogador.');}
-  if(item==='Choice Specs'&&!corpo){add(2,'Choice Specs');notas.push('Choice Specs: restrição ao primeiro Move deve ser respeitada pelo jogador.');}
+  if(item==='Choice Band'&&corpo){add(2,'Choice Band');notas.push('Choice Band: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
+  if(item==='Choice Specs'&&!corpo){add(2,'Choice Specs');notas.push('Choice Specs: bloqueio no primeiro Move ainda deve ser respeitado manualmente.');}
   if(PMP6_TIPOS_ITENS[item]===tipo)add(1,item);
   if(item==='Adamant Orb'&&['Steel','Dragon'].includes(tipo))add(1,item);
   if(item==='Lustrous Orb'&&['Water','Dragon'].includes(tipo))add(1,item);
   if(item==='Griseous Orb'&&['Ghost','Dragon'].includes(tipo))add(1,item);
   if(item==='Soul Dew'&&['Psychic','Dragon'].includes(tipo))add(1,item);
-  if(item.endsWith(' Gem') && item.slice(0,-4)===tipo) notas.push('Gema: bônus consumível não ativado automaticamente; é necessário consumi-la.');
-  if(habilidade==='Adaptability' && stab)add(1,'Adaptability');
-  if(habilidade==='Iron Fist' && (pmp6EhSoco(move)||move.id==='Sky Uppercut'))add(1,'Iron Fist');
-  if(habilidade==='Tough Claws' && corpo)add(1,'Tough Claws');
-  if(habilidade==='Reckless'&&(/recuo/i.test(move.descricao)||['Axe Kick','High Jump Kick','Jump Kick','Supercell Slam'].includes(move.id)))add(1,'Reckless');
-  if((habilidade==='Normalize'&&pmp6TipoEfetivo(move,habilidade)==='Normal')||(PMP6_CONVERSOES[habilidade]&&move.tipo==='Normal'))add(1,habilidade);
-  if(['Huge Power','Pure Power'].includes(habilidade)&&corpo){bonusFixo+=2*pb;notas.push(`${habilidade}: +${2*pb} dano fixo`);}
-  if(habilidade==='Hustle'&&corpo){modificadorAcerto-=2;bonusFixo+=pb;notas.push('Hustle: BA −2 e dano fixo +Proficiência');}
-  const condicoesStatus = ['queimado','envenenado','gravemente-envenenado','paralisado','congelado','dormindo'];
-  const comStatus=condicoesStatus.some(k=>token?.metadata?.[`${PREFIX}/debuff-${k}`]===true);
-  if(habilidade==='Guts'&&comStatus&&corpo){bonusFixo+=pb;notas.push(`Guts: dano +${pb} e sem penalidade por queimadura`);}
-  if(habilidade==='Sheer Force') notas.push('Sheer Force: efeito condicional não automatizado; confira se o Move perde os efeitos de status.');
-  const dados=pmp6NivelDano(move,nivel);
-  if(!dados) return null;
-  // Efeitos que modificam os dados diretamente, antes da amplificação.
-  let {dados:quantidade,faces}=dados, vantagemExtra=false;
-  const adicionarMetade=(rotulo)=>{
-    if(quantidade===1)vantagemExtra=true;
+  if(['Máscara Alicerce','Máscara Fornalha','Máscara Nascente'].includes(item) &&
+      /ogerpon/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''))) add(1,item);
+  if(item==='Arceus Plate')notas.push('Arceus Plate: selecione/confirme manualmente o tipo da placa antes de atribuir +1 ponto.');
+  if(item.endsWith(' Gem') && item.slice(0,-4)===tipo)notas.push('Gema: +1 ponto somente quando consumida; não é aplicada/consumida automaticamente.');
+  if(habilidade==='Adaptability'&&stab)add(1,'Adaptability');
+  if(habilidade==='Iron Fist'&&(pmp6EhSoco(move)||move.id==='Sky Uppercut'))add(1,'Iron Fist');
+  if(habilidade==='Tough Claws'&&corpo)add(1,'Tough Claws');
+  if(habilidade==='Reckless'&&(/recuo/i.test(move.descricao||'')||['Axe Kick','High Jump Kick','Jump Kick','Supercell Slam'].includes(move.id)))add(1,'Reckless');
+  if((habilidade==='Normalize'&&tipo==='Normal') || (PMP6_CONVERSOES[habilidade] && move.tipo==='Normal')) add(1,habilidade);
+  if(['Huge Power','Pure Power'].includes(habilidade)&&corpo){bonusFixo+=2*pb;notas.push(`${habilidade}: dano fixo +${2*pb}`);}
+  if(habilidade==='Hustle'&&corpo){modificadorAcerto-=2;bonusFixo+=pb;notas.push('Hustle: BA −2 e dano fixo +Proficiência.');}
+  const comStatus=['queimado','envenenado','gravemente-envenenado','paralisado','congelado','dormindo'].some(k=>
+    token?.metadata?.[`${PREFIX}/debuff-${k}`]===true);
+  if(habilidade==='Guts'&&comStatus&&corpo){bonusFixo+=pb;notas.push('Guts: bônus fixo +Proficiência e sem perda por queimadura.');}
+  if(habilidade==='Toxic Boost'&&corpo&&['envenenado','gravemente-envenenado'].some(k=>token?.metadata?.[`${PREFIX}/debuff-${k}`]===true)){
+    bonusFixo+=pb;notas.push(`Toxic Boost: dano fixo +${pb}`);
+  }
+  if(habilidade==='Flare Boost'&&!corpo&&pokemonEstaQueimado(token)){bonusFixo+=pb;notas.push(`Flare Boost: dano fixo +${pb}`);}
+  if(habilidade==='Gorilla Tactics'&&corpo){bonusFixo+=pb;notas.push('Gorilla Tactics: restrição ao primeiro Move é manual.');}
+  if(item==='Light Ball'&&/pikachu/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''))){bonusFixo+=2*pb;notas.push(`Light Ball: +${2*pb} dano fixo`);}
+  if(item==='Thick Club'&&corpo&&/cubone|marowak/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''))){bonusFixo+=2*pb;notas.push(`Thick Club: +${2*pb} dano fixo`);}
+  const dados=pmp6NivelDano(move,nivel);if(!dados)return null;
+  let {dados:quantidade,faces}=dados, vantagemExtra=false,desvantagemExtra=false;
+  const adicionarMetade=(nome)=>{
+    if(quantidade===1) vantagemExtra=true;
     else quantidade+=Math.floor(quantidade/2);
-    notas.push(`${rotulo}: dados de dano ajustados`);
+    notas.push(`${nome}: ajuste direto dos dados antes da amplificação.`);
   };
-  const vida=Number(token?.metadata?.[`${PREFIX}/hpAtual`]);
-  const maxVida=Number(token?.metadata?.[`${PREFIX}/hpMax`]);
-  if(['Blaze','Torrent','Overgrow','Swarm'].includes(habilidade) && Number.isFinite(vida)&&maxVida>0&&vida<maxVida/3 &&
-     ({Blaze:'Fire',Torrent:'Water',Overgrow:'Grass',Swarm:'Bug'})[habilidade]===tipo) adicionarMetade(habilidade);
+  const vida=Number(token?.metadata?.[`${PREFIX}/hpAtual`]),maxVida=Number(token?.metadata?.[`${PREFIX}/hpMax`]);
+  if(['Blaze','Torrent','Overgrow','Swarm'].includes(habilidade)&&Number.isFinite(vida)&&maxVida>0&&vida<maxVida/3 &&
+      ({Blaze:'Fire',Torrent:'Water',Overgrow:'Grass',Swarm:'Bug'})[habilidade]===tipo)adicionarMetade(habilidade);
   if(habilidade==='Technician'){
-    const ultimo=pmp6NivelDano(move,17);
-    if(ultimo && ultimo.dados*ultimo.faces<=30)adicionarMetade('Technician');
+    const ult=pmp6NivelDano(move,17);
+    if(ult&&ult.dados*ult.faces<=30)adicionarMetade('Technician');
+    else if(/variável|variavel/i.test(move.descricao||''))notas.push('Technician: Move variável, verificar dano máximo no momento do uso.');
   }
   if(habilidade==='Strong Jaw'&&PMP6_MORDIDAS.includes(move.id))adicionarMetade('Strong Jaw');
   if(habilidade==='Sharpness'&&PMP6_CORTANTES.includes(move.id))adicionarMetade('Sharpness');
-  if(move.id==='Acrobatics'&&!item){quantidade*=2;notas.push('Acrobatics: sem item, dados dobrados');}
-  if(habilidade==='Guts'&&comStatus&&corpo)notas.push('Guts neutraliza a penalidade de dano por Queimado.');
-  const buffer=Number(token?.metadata?.[`${PREFIX}/buff-${corpo?'atq':'atqsp'}`])||0;
-  const bonusBuff=normalizarEstagioBuff(buffer,corpo?'atq':'atqsp')*pb;
+  if(habilidade==='Mega Launcher'&&/aura|pulse/i.test(move.id))adicionarMetade('Mega Launcher');
+  const diretoTipo={Steelworker:'Steel',Transistor:'Electric',"Dragon's Maw":'Dragon','Fire Mane':'Fire','Rocky Payload':'Rock'};
+  if(diretoTipo[habilidade]===tipo)adicionarMetade(habilidade);
+  if(habilidade==='Mega Sol'&&tipo==='Fire')adicionarMetade('Mega Sol');
+  if(habilidade==='Mega Sol'&&tipo==='Water'){
+    if(quantidade===1)desvantagemExtra=true;
+    else quantidade=Math.max(1,Math.floor(quantidade/2));
+    notas.push('Mega Sol: dano de água com redução direta dos dados.');
+  }
+  if(habilidade==='Water Bubble'&&tipo==='Water'){quantidade*=2;notas.push('Water Bubble: dados de Água dobrados.');}
+  if(item==='Deep Sea Tooth'&&!corpo&&/clamperl/i.test(String(token?.metadata?.[META_POKEMON_ESPECIE]||''))){quantidade*=2;notas.push('Deep Sea Tooth: dados à distância dobrados para Clamperl.');}
+  if(move.id==='Acrobatics'&&!item){quantidade*=2;notas.push('Acrobatics: dados dobrados por estar sem item.');}
+  // Condicionais de alvo/clima/cargas não são ativados por suposição:
+  const condHabs={
+    'Analytic':'Ativa apenas se o portador for o último na iniciativa.',
+    'Neuroforce':'Requer conhecer a efetividade contra o alvo (super efetivo).',
+    'Rivalry':'Requer comparar gênero do usuário e do alvo.',
+    'Sheer Force':'Requer Move com efeito secundário elegível, que será removido.',
+    'Flash Fire':'Requer ter sido ativado previamente por ataque de Fogo.',
+    'Wind Power':'Requer carga elétrica ativa; consumida após o Move.',
+    'Solar Power':'Requer luz solar intensa.',
+    'Plus':'Requer aliado em campo com Plus ou Minus.',
+    'Minus':'Requer aliado em campo com Plus ou Minus.',
+    'Supreme Overlord':'Depende da quantidade de aliados desmaiados.',
+    'Sand Force':'Depende de tempestade de areia ativa.',
+    'Stakeout':'Depende de troca recente do alvo.',
+    'Sniper':'Só modifica um acerto crítico, que será automatizado depois.',
+    'Punk Rock':'Bônus de dano para Moves sonoros; classifique a origem sonora do Move antes de aplicar.',
+  };
+  if(condHabs[habilidade])notas.push(`${habilidade}: efeito condicional não aplicado. ${condHabs[habilidade]}`);
+  // Um estágio de ATQ/ATQSP soma (estágio × proficiência) ao dano, como
+  // nos cinco Moves legados. A modalidade real do ataque controla qual buff
+  // usar, inclusive para golpes que podem ser executados das duas maneiras.
+  const buffIdDano=corpo?'atq':'atqsp';
+  const estagioDano=normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-${buffIdDano}`]??0,buffIdDano);
+  const bonusBuff=bonusPorEstagio(buffIdDano,estagioDano,pb);
   let modDano=(dados.comMod?escolhido.mod:0)+bonusBuff+bonusFixo;
   const grupos=Math.floor(Math.round(pontos*2)/4);
   const resto=Math.round(pontos*2)-grupos*4;
@@ -11099,44 +11222,60 @@ function pmp6BonusDeDano(token, move) {
   if(resto%2===1)acrescimo+=Math.max(1,Math.floor(pb/2));
   modDano+=acrescimo;
   const vantagemDados=vantagemExtra||resto>=2;
-  const queimado=corpo && pokemonEstaQueimado(token) && !(habilidade==='Guts'&&comStatus);
-  const precisaDescricao=/dano fixo|dano variável|dados de dano são substituídos|dano igual|cada golpe|vários golpes|mais de uma vez/i.test(move.descricao||'');
-  if(precisaDescricao) notas.push('O Move tem uma condição especial de dano. Confira a descrição após a rolagem.');
-  return {move,tipo,stab,mega:megaAtivaNoToken(token),habilidade,item,corpo,escolhido,pb,
-    ba:modificadorAcerto,dados:quantidade,faces,modDano,queimado,pontos:Math.round(pontos*2)/2,
-    componentes,notas,vantagemDados, formula:`${quantidade}d${faces}${modDano>0?`+${modDano}`:modDano<0?modDano:''}${queimado?' (÷2 por Queimado)':''}`};
+  const queimado=corpo&&pokemonEstaQueimado(token)&&!(habilidade==='Guts'&&comStatus);
+  const danoMetadeAlcance=move.id==='Force Palm'&&!corpo;
+  if(danoMetadeAlcance)notas.push('Force Palm à distância: metade do dano final e não causa paralisia.');
+  if(/dano fixo|dano variável|dados de dano são substituídos|dano igual|cada golpe|vários golpes|mais de uma vez/i.test(move.descricao||''))
+    notas.push('Move com dano especial: conferir a descrição antes de aplicar o resultado.');
+  return {move,tipo,stab,mega:megaAtivaNoToken(token),habilidade,item,corpo,escolhido,pb,modo,
+    ba:modificadorAcerto,cd,save:PMP6_SAVE_PT[move.salvaguarda]||move.salvaguarda||'',
+    dados:quantidade,faces,modDano,queimado,pontos:Math.round(pontos*2)/2,
+    modalidadeMista:modalidade.misto,categoriaDano:corpo?'Corpo a corpo':'À distância',danoMetadeAlcance,
+    buffIdDano,estagioDano,bonusBuff,
+    componentes,notas,vantagemDados,desvantagemExtra,
+    sucessoMetade:pmp6SucessoMetade(move),
+    formula:`${quantidade}d${faces}${modDano>0?`+${modDano}`:modDano<0?modDano:''}${queimado?' (÷2 por Queimado)':''}`};
 }
+
 function htmlMove6Pmp(token) {
   const e=pmp6Estado(token);
   return `<details class="pmp6Card" id="pmp6Card" open>
-    <summary>⚡ MOVE 6 — TESTE AUTOMÁTICO DE BA</summary>
+    <summary>⚡ MOVE 6 — TESTE AUTOMÁTICO (BA / CD)</summary>
     <div class="pmp6Interior">
       <div class="pmp6NomeLinha">
-        <button id="pmp6Nome" type="button" class="pmp6Nome" title="Clique para escolher ou trocar o Move">${esc(e.move?.nome||'Selecionar Move de BA...')}</button>
-        <button id="pmp6Lupa" type="button" class="pmp6Lupa" ${e.move?'hidden':''} aria-label="Pesquisar Move de BA">🔎</button>
+        <button id="pmp6Nome" type="button" class="pmp6Nome" title="Clique para escolher ou trocar o Move">${esc(e.move?.nome||'Selecionar Move de BA ou CD...')}</button>
+        <button id="pmp6Lupa" type="button" class="pmp6Lupa" ${e.move?'hidden':''} aria-label="Pesquisar Move de BA ou CD">🔎</button>
       </div>
       <div id="pmp6Dados" ${e.move?'':'hidden'}>
         <div class="pmp6LinhaInfo"><strong id="pmp6Tipo"></strong><strong id="pmp6PP"></strong></div>
+        <div id="pmp6ModoEscolha" class="pmp6ModoEscolha" hidden>
+          <span>COMO USAR ESTE MOVE?</span>
+          <div><button type="button" data-pmp6-modalidade="corpo">👊 CORPO A CORPO</button>
+          <button type="button" data-pmp6-modalidade="distancia">🎯 À DISTÂNCIA</button></div>
+        </div>
+        <div id="pmp6BonusEstagio" class="pmp6BonusEstagio" aria-live="polite"></div>
         <div class="pmp6DuasColunas">
-          <div class="pmp6Coluna"><small>BA AUTOMÁTICO</small><strong id="pmp6BA">—</strong><button type="button" id="pmp6RolarBA">🎲 ROLAR ACERTO</button></div>
+          <div class="pmp6Coluna"><small id="pmp6RotuloAtaque">BA AUTOMÁTICO</small><strong id="pmp6BA">—</strong><button type="button" id="pmp6RolarBA">🎲 ROLAR ACERTO</button></div>
           <div class="pmp6Coluna"><small>DANO AUTOMÁTICO</small><strong id="pmp6Dano">—</strong><button type="button" id="pmp6RolarDano">🎲 ROLAR DANO</button></div>
         </div>
+        <div id="pmp6ConsequenciaCD" class="pmp6ConsequenciaCD" hidden></div>
         <div class="pmp6AmpLinha"><strong id="pmp6Amp">AMPLIFICAÇÃO 0</strong><span id="pmp6Fontes"></span></div>
         <div id="pmp6Resultado" role="status" aria-live="polite"></div>
         <details class="pmp6Regras"><summary>Descrição e efeitos especiais</summary><p id="pmp6Descricao"></p><p id="pmp6Notas"></p></details>
       </div>
-      <small class="pmp6Rodape">Experimento isolado: somente Moves de BA puro. O acerto consome 1 PP; o dano não consome PP.</small>
+      <small class="pmp6Rodape">Move experimental. BA: rolar acerto gasta 1 PP. CD: usar Move gasta 1 PP, e o alvo testa a salvaguarda indicada. Rolar dano não gasta PP. Moves BA+CD ficam nos cinco slots antigos.</small>
     </div>
     <div class="pmp6Modal" id="pmp6Modal" hidden role="dialog" aria-modal="true" aria-label="Escolher Move 6">
       <div class="pmp6Dialogo">
-        <div class="pmp6ModalTopo"><strong>🔎 Pesquisar Move de BA</strong><button type="button" id="pmp6Fechar" aria-label="Fechar pesquisa">×</button></div>
-        <input id="pmp6Busca" type="search" data-no-autosave="1" placeholder="Buscar Ember, socos, nome do golpe..." autocomplete="off">
+        <div class="pmp6ModalTopo"><strong>🔎 Pesquisar Move de BA ou CD</strong><button type="button" id="pmp6Fechar" aria-label="Fechar pesquisa">×</button></div>
+        <input id="pmp6Busca" type="search" data-no-autosave="1" placeholder="Buscar Ember, Flamethrower, Surf..." autocomplete="off">
         <small id="pmp6Contador"></small><div id="pmp6Resultados" class="pmp6Resultados"></div>
         <button id="pmp6Remover" type="button">REMOVER MOVE 6</button>
       </div>
     </div>
   </details>`;
 }
+
 const ESTILO_PMP6 = `<style>
  #app .pmp6Card{border:2px solid #1389de!important;border-radius:13px!important;margin:10px 0 12px!important;padding:0!important;overflow:hidden;}
  #app .pmp6Card>summary{padding:13px 10px!important;background:#eaf6ff!important;color:#064273!important;font-size:12px!important;font-weight:1000!important;cursor:pointer;text-align:center;}
@@ -11145,6 +11284,15 @@ const ESTILO_PMP6 = `<style>
  #app button.pmp6Nome{flex:1;min-width:0;text-align:left!important;padding:10px!important;font-size:13px!important;min-height:44px!important;background:#0e2c4d!important;color:#fff!important;border:1px solid #15aaf5!important;overflow-wrap:anywhere;}
  #app button.pmp6Lupa{width:44px;flex:0 0 44px;min-height:44px!important;background:#0b2644!important;color:#fff!important;border:1px solid #15aaf5!important;}
  #app .pmp6LinhaInfo{display:flex;justify-content:space-between;gap:8px;padding:9px 2px;font-size:11px;}
+ #app .pmp6ModoEscolha{background:#e4f4ff;border:1px solid #108bd1;border-radius:9px;padding:8px;margin:5px 0 7px;display:flex;flex-direction:column;gap:5px;}
+ #app .pmp6ModoEscolha[hidden]{display:none!important;}
+ #app .pmp6ModoEscolha>span{font-size:10px;font-weight:900;color:#075284;}
+ #app .pmp6ModoEscolha>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+ #app .pmp6ModoEscolha button{font-size:10px!important;font-weight:900!important;min-height:32px!important;padding:5px!important;color:#eaf9ff!important;background:#0b2d4c!important;border:1px solid #168dd6!important;}
+ #app .pmp6ModoEscolha button.ativo{background:#007abb!important;border-color:#08d6ff!important;color:#fff!important;box-shadow:0 0 0 1px #09d2ff;}
+ #app .pmp6BonusEstagio{margin:3px 0 9px;padding:6px 8px;border-radius:7px;background:#e9f7ff;border:1px solid #67bded;color:#075284;font-size:10px;font-weight:900;}
+ #app.temaEscuroFicha .pmp6ModoEscolha,#app.temaEscuroFicha .pmp6BonusEstagio{background:#0a2744!important;color:#eaf9ff!important;border-color:#19aff1!important;}
+ #app.temaEscuroFicha .pmp6ModoEscolha>span{color:#eaf9ff!important;}
  #app .pmp6DuasColunas{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
  #app .pmp6Coluna{min-width:0;padding:10px 7px;border:1px solid #168dd6;border-radius:9px;display:flex;flex-direction:column;align-items:center;gap:7px;background:#f0f9ff;}
  #app .pmp6Coluna small{font-weight:900;font-size:9px;text-align:center;}
@@ -11157,6 +11305,11 @@ const ESTILO_PMP6 = `<style>
  #app .pmp6Regras{padding:7px!important;font-size:11px;}
  #app .pmp6Regras p{white-space:pre-line;font-size:11px!important;line-height:1.5;}
  #app .pmp6Rodape{display:block;font-size:9px;color:#617b91;line-height:1.4;margin-top:8px;}
+ #app .pmp6ConsequenciaCD{margin:8px 0 0;padding:8px;border:1px solid #218bcf;border-radius:8px;background:#e6f5ff;color:#063e68;font-size:10px;font-weight:800;line-height:1.5;white-space:pre-line;}
+ #app .pmp6ConsequenciaCD[hidden]{display:none!important;}
+ #app.temaEscuroFicha .pmp6ConsequenciaCD{background:#0b2742!important;color:#f2fbff!important;border-color:#12b7f5!important;}
+ #app.temaEscuroFicha .pmp6Coluna small,#app.temaEscuroFicha .pmp6LinhaInfo,#app.temaEscuroFicha #pmp6RotuloAtaque{color:#e9f8ff!important;}
+
  #app .pmp6Modal[hidden],#app .pmp6Lupa[hidden],#app #pmp6Dados[hidden]{display:none!important;}
  #app .pmp6Modal{position:fixed;inset:0;z-index:1000070;display:flex;justify-content:center;align-items:center;padding:10px;background:rgba(0,0,0,.8)!important;}
  #app .pmp6Dialogo{display:flex;flex-direction:column;gap:8px;background:#fff;padding:13px;border:2px solid #168de3;border-radius:13px;width:min(510px,100%);max-height:88vh;}
@@ -11175,34 +11328,58 @@ function ativarMove6Pmp(token) {
   let ocupado=false,achados=[],atual=pmp6Estado(token);
   const nome=q('pmp6Nome'),lupa=q('pmp6Lupa'),resultados=q('pmp6Resultados'),contador=q('pmp6Contador');
   const fechar=()=>{modal.hidden=true;busca.value='';};
+  const filtrar=()=>{
+    const t=normalizarBuscaMovePmp(busca.value);
+    achados=PMP6_MOVES.filter((m,i)=>PMP6_BUSCA[i].includes(t)||normalizarBuscaMovePmp(PMP_TIPOS_PTBR[m.tipo]||'').includes(t));
+    const ba=achados.filter(m=>pmp6ModoMove(m)==='ba').length;
+    contador.textContent=`${achados.length} Move(s) com dano · ${ba} BA puro(s) · ${achados.length-ba} CD pura(s)`;
+    resultados.innerHTML=achados.slice(0,80).map(m=>`<button type="button" data-pmp6-move="${esc(m.id)}"><strong>${esc(m.nome)}</strong><small>${esc(PMP_TIPOS_PTBR[m.tipo]||m.tipo)} · PP ${m.pp} · ${pmp6ModoMove(m)==='cd'?`CD de ${esc(PMP6_SAVE_PT[m.salvaguarda]||m.salvaguarda)}`:'BA puro'}</small></button>`).join('')||'<p>Nenhum Move de BA ou CD com dano encontrado.</p>';
+  };
   const abrir=()=>{if(ocupado)return;modal.hidden=false;busca.value='';filtrar();busca.focus();};
   const informar=msg=>{q('pmp6Resultado').textContent=msg;};
-  const bloquear=valor=>{ocupado=valor;q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);q('pmp6RolarDano').disabled=valor||!atual.move;};
+  const bloquear=valor=>{
+    ocupado=valor;
+    q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);
+    q('pmp6RolarDano').disabled=valor||!atual.move;
+  };
   function renderizar(){
     atual=pmp6Estado(token);
     const m=atual.move,info=m?pmp6BonusDeDano(token,m):null;
-    nome.textContent=m?.nome||'Selecionar Move de BA...';lupa.hidden=!!m;
+    nome.textContent=m?.nome||'Selecionar Move de BA ou CD...';
+    lupa.hidden=!!m;
     q('pmp6Dados').hidden=!m;
-    if(!m)return;
+    if(!m){bloquear(ocupado);return;}
+    const cd=info?.modo==='cd';
+    const modoEscolha=q('pmp6ModoEscolha');
+    modoEscolha.hidden=!info?.modalidadeMista;
+    modoEscolha.querySelectorAll('[data-pmp6-modalidade]').forEach(b=>{
+      const ativo=b.dataset.pmp6Modalidade===(info?.corpo?'corpo':'distancia');
+      b.classList.toggle('ativo',ativo);
+      b.setAttribute('aria-pressed',String(ativo));
+    });
+    if(info){
+      const label=info.corpo?'ATQ':'ATQSP';
+      const estagio=info.estagioDano;
+      q('pmp6BonusEstagio').textContent=`${info.categoriaDano} · ${label} ${estagio>=0?'+':''}${estagio} estágio(s) → ${info.bonusBuff>=0?'+':''}${info.bonusBuff} no dano`;
+    } else q('pmp6BonusEstagio').textContent='';
+    q('pmp6RotuloAtaque').textContent=cd?'CD AUTOMÁTICA':'BA AUTOMÁTICO';
+    q('pmp6RolarBA').textContent=cd?'🎯 USAR MOVE (−1 PP)':'🎲 ROLAR ACERTO';
+    q('pmp6BA').textContent=cd?`CD ${info?.cd??'—'} · ${m.salvaguarda} (${info?.save||'—'})`:(info?`1d20 ${info.ba>=0?'+':''}${info.ba}`:'—');
     q('pmp6Tipo').textContent=info?`TIPO: ${PMP_TIPOS_PTBR[info.tipo]||info.tipo} · Lv ${nivelPokemonPmp(token)}`:'Tipo indefinido';
     q('pmp6PP').textContent=`PP ${atual.atual}/${atual.max}`;
-    q('pmp6BA').textContent=info?`1d20 ${info.ba>=0?'+':''}${info.ba}`:'—';
     q('pmp6Dano').textContent=info?info.formula:'—';
     q('pmp6Amp').textContent=`AMPLIFICAÇÃO: ${String(info?.pontos??0).replace('.',',')} ponto(s)`;
     q('pmp6Fontes').textContent=info?.componentes.join(' • ')||'Sem fontes de amplificação';
     q('pmp6Descricao').textContent=m.descricao||'';
     q('pmp6Notas').textContent=info?.notas.join('\n')||'';
+    const consequencia=q('pmp6ConsequenciaCD');
+    consequencia.hidden=!cd;
+    consequencia.textContent=cd?`O alvo faz salvaguarda de ${m.salvaguarda} (${info?.save||'—'}) contra CD ${info?.cd??'—'}.\nFalha: dano completo. Sucesso: ${info?.sucessoMetade?'metade do dano':'ver descrição do Move (não aplicar metade por suposição)'}.`:'';
     bloquear(ocupado);
   }
-  const filtrar=()=>{
-    const t=normalizarBuscaMovePmp(busca.value);
-    achados=PMP6_MOVES.filter((m,i)=>PMP6_BUSCA[i].includes(t) || normalizarBuscaMovePmp(PMP_TIPOS_PTBR[m.tipo]||'').includes(t));
-    contador.textContent=`${achados.length} Move(s) de BA puro com dano`;
-    resultados.innerHTML=achados.slice(0,80).map((m,i)=>`<button type="button" data-pmp6-move="${esc(m.id)}"><strong>${esc(m.nome)}</strong><small>${esc(PMP_TIPOS_PTBR[m.tipo]||m.tipo)} · PP ${m.pp} · somente BA</small></button>`).join('')||'<p>Nenhum Move de BA encontrado.</p>';
-  };
   const salvar=async patch=>{
     const atualToken=await pegarTokenAtualizado(token.id);
-    if(!atualToken || atualToken.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha de Pokémon não encontrada.');
+    if(!atualToken||atualToken.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha de Pokémon não encontrada.');
     await OBR.scene.items.updateItems([token.id],itens=>{
       for(const it of itens){if(it.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;Object.assign(it.metadata,patch);}
     });
@@ -11217,54 +11394,74 @@ function ativarMove6Pmp(token) {
     const botao=e.target.closest('[data-pmp6-move]');if(!botao||ocupado)return;
     const m=PMP6_MOVES_INDICE.get(botao.dataset.pmp6Move);if(!m)return;
     bloquear(true);
-    try{const max=m.pp==='Ilimitado'?'Ilimitado':Math.max(0,Number(m.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0));
-      await salvar({[PMP6_ID]:m.id,[PMP6_PP]:atual.id===m.id?atual.atual:max,[PMP6_PPMAX]:max});
-      fechar();informar(`${m.id} selecionado. ACERTO e DANO foram calculados.`);
+    try{
+      const max=m.pp==='Ilimitado'?'Ilimitado':Math.max(0,Number(m.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0));
+      await salvar({[PMP6_ID]:m.id,[PMP6_PP]:atual.id===m.id?atual.atual:max,[PMP6_PPMAX]:max,
+        [PMP6_MODALIDADE]:atual.id===m.id?token.metadata?.[PMP6_MODALIDADE]||'corpo':'corpo'});
+      fechar();informar(`${m.id} selecionado. ${pmp6ModoMove(m)==='cd'?'CD, salvaguarda e dano':'BA e dano'} calculados.`);
     }catch(err){alert(err?.message||String(err));}finally{bloquear(false);renderizar();}
   });
+  q('pmp6ModoEscolha').addEventListener('click',async e=>{
+    const botao=e.target.closest('[data-pmp6-modalidade]');
+    if(!botao||ocupado||!atual.move||!pmp6ModalidadeDoMove(atual.move).misto)return;
+    const novoModo=botao.dataset.pmp6Modalidade;
+    if(!['corpo','distancia'].includes(novoModo))return;
+    bloquear(true);
+    try{
+      await salvar({[PMP6_MODALIDADE]:novoModo});
+      informar(`Modalidade: ${novoModo==='corpo'?'corpo a corpo (ATQ)':'à distância (ATQSP)'}. Buffs e habilidades recalculados.`);
+    }catch(err){informar('Erro ao alterar modalidade: '+(err.message||String(err)));}
+    finally{bloquear(false);renderizar();}
+  });
   q('pmp6Remover').addEventListener('click',async()=>{
-    if(ocupado)return;bloquear(true);try{await salvar({[PMP6_ID]:'',[PMP6_PP]:0,[PMP6_PPMAX]:0});fechar();informar('Move experimental removido.');}catch(err){alert(err.message||String(err));}finally{bloquear(false);renderizar();}
+    if(ocupado)return;bloquear(true);
+    try{await salvar({[PMP6_ID]:'',[PMP6_PP]:0,[PMP6_PPMAX]:0,[PMP6_MODALIDADE]:'corpo'});fechar();informar('Move experimental removido.');}
+    catch(err){alert(err.message||String(err));}finally{bloquear(false);renderizar();}
   });
   q('pmp6RolarBA').addEventListener('click',async()=>{
-    if(ocupado)return;
-    bloquear(true);
+    if(ocupado)return;bloquear(true);
     try{
       const novo=await pegarTokenAtualizado(token.id);if(!novo)throw new Error('Pokémon não encontrado.');
       Object.assign(token.metadata,novo.metadata);atual=pmp6Estado(token);
       if(!atual.move||(!atual.ilimitado&&atual.atual<1)){informar('Sem PP disponível.');return;}
-      const c=pmp6BonusDeDano(token,atual.move);if(!c)throw new Error('Não foi possível calcular o BA.');
-      const formula=`1d20${c.ba>=0?'+':''}${c.ba}`;
-      const disponivel=await rolarNoDicePlus(formula,atual.move.id,'Move 6 · BA');
-      if(!disponivel){informar('Rolagem não enviada; PP preservado.');return;}
-      if(!atual.ilimitado) await salvar({[PMP6_PP]:atual.atual-1});
-      informar(`🎲 Acerto ${formula} enviado ao Dice+. PP ${atual.ilimitado?'Ilimitado':`${atual.atual-1}/${atual.max}`}.`);
-    }catch(err){console.error('Move 6 BA:',err);informar('Erro: '+(err.message||String(err)));}
+      const c=pmp6BonusDeDano(token,atual.move);if(!c)throw new Error('Não foi possível calcular BA ou CD.');
+      if(c.modo==='ba'){
+        const formula=`1d20${c.ba>=0?'+':''}${c.ba}`;
+        const disponivel=await rolarNoDicePlus(formula,atual.move.id,'Move 6 · BA');
+        if(!disponivel){informar('Rolagem não enviada; PP preservado.');return;}
+        if(!atual.ilimitado)await salvar({[PMP6_PP]:atual.atual-1});
+        informar(`🎲 Acerto ${formula} enviado ao Dice+. PP ${atual.ilimitado?'Ilimitado':`${atual.atual-1}/${atual.max}`}.`);
+      }else{
+        // Não rolar uma salvaguarda pelo alvo: ele deve usar sua própria ficha.
+        if(!atual.ilimitado)await salvar({[PMP6_PP]:atual.atual-1});
+        informar(`🎯 ${atual.move.id} usado. O ALVO deve testar ${atual.move.salvaguarda} (${c.save}) contra CD ${c.cd}.\nPP ${atual.ilimitado?'Ilimitado':`${atual.atual-1}/${atual.max}`}. Role o dano separadamente.`);
+      }
+    }catch(err){console.error('Move 6 BA/CD:',err);informar('Erro: '+(err.message||String(err)));}
     finally{bloquear(false);renderizar();}
   });
   q('pmp6RolarDano').addEventListener('click',async()=>{
-    if(ocupado)return;
-    bloquear(true);
+    if(ocupado)return;bloquear(true);
     try{
       const novo=await pegarTokenAtualizado(token.id);if(!novo)throw new Error('Pokémon não encontrado.');
       Object.assign(token.metadata,novo.metadata);atual=pmp6Estado(token);
-      if(!atual.move)throw new Error('Selecione primeiro um Move de BA.');
+      if(!atual.move)throw new Error('Selecione primeiro um Move de BA ou CD.');
       const c=pmp6BonusDeDano(token,atual.move);if(!c)throw new Error('Não foi possível calcular o dano.');
       const dadosFormula=`${c.dados}d${c.faces}`;
       const primeiro=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 1');
       if(primeiro===null){informar('Rolagem cancelada; nenhum dano calculado.');return;}
       let maior=primeiro,segundo=null;
-      if(c.vantagemDados){segundo=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 2 (amplificação)');
+      if(c.vantagemDados||c.desvantagemExtra){
+        segundo=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 2');
         if(segundo===null){informar('A segunda rolagem não retornou; tente novamente.');return;}
-        maior=Math.max(primeiro,segundo);
+        maior=c.vantagemDados?Math.max(primeiro,segundo):Math.min(primeiro,segundo);
       }
-      const bruto=maior+c.modDano;
-      const total=c.queimado?Math.floor(bruto/2):bruto;
-      informar(`🎲 ${dadosFormula}${c.vantagemDados?` → ${primeiro} / ${segundo} (maior ${maior})`:` → ${primeiro}`}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${total} DANO · Amp ${String(c.pontos).replace('.',',')}`);
+      const bruto=maior+c.modDano,total=c.queimado?Math.floor(bruto/2):bruto;
+      const saveInfo=c.modo==='cd'?`\nFalha na CD ${c.cd} (${c.save}): ${total} de dano.${c.sucessoMetade?`\nPassou na CD: ${Math.floor(total/2)} de dano.`:'\nPassou na CD: consulte a descrição; não há metade confirmada.'}`:'';
+      informar(`🎲 ${dadosFormula}${segundo!==null?` → ${primeiro} / ${segundo} (${c.vantagemDados?'maior':'menor'} ${maior})`:` → ${primeiro}`}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${total} DANO · Amp ${String(c.pontos).replace('.',',')}${saveInfo}`);
     }catch(err){console.error('Move 6 dano:',err);informar('Erro: '+(err.message||String(err)));}
     finally{bloquear(false);renderizar();}
   });
-  // Buffs de ataque/precisão da própria aba recalculam a prévia imediatamente.
-  for(const id of ['buff-pres','buff-atq','buff-atqsp']) {
+  for(const id of ['buff-pres','buff-atq','buff-atqsp']){
     const campo=q(id);campo?.addEventListener('input',()=>{
       token.metadata[`${PREFIX}/${id}`]=Number(campo.value)||0;renderizar();
     });
