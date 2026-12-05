@@ -1,3 +1,12 @@
+⚡ Pokémon Mundo Perfeito V31 — Move 6 experimental
+Código completo do plugin Owlbear, mantendo os cinco Moves tradicionais e adicionando um sexto Move automático para testes de BA.
+
+16,623 linhas
+Move 6 · BA puro
+STAB · Mega · amplificação
+PP automático
+📋 COPIAR CÓDIGO COMPLETO
+✅ CÓDIGO COMPLETO COPIADO!
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
@@ -16620,3 +16629,5 @@ OBR.onReady(async () => {
     await mostrarTokenSelecionado();
   } ); } );
 // FIM
+
+Este é o código completo para substituir a versão anterior. Não copie somente a parte visual.
