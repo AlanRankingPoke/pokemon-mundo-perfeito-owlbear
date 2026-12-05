@@ -213,8 +213,224 @@ function rotuloBonusPontosStatus(valor) {
   return `${sinal}${numero} ${sufixo}`;
 }
 
+// V23: dados oficiais de HP, dado de vida e nível mínimo extraídos dos JSONs PokédexPMP.
+// Por espécie: [HP no nível mínimo, faces do Dado de Vida, nível mínimo, CON da espécie, perícias da espécie].
+const PMP_DADOS_VIDA = Object.freeze({"Dipplin":[50,8,5,15,["Deception","Stealth","Nature"]],"Aggron":[140,12,12,18,["Athletics","Survival"]],"Kirlia":[40,8,5,10,["Insight"]],"Heatmor":[60,10,5,16,["Survival"]],"Togetic":[45,8,5,12,["Arcana","Persuasion"]],"Froakie":[17,6,1,12,["Survival"]],"Deoxys":[232,12,15,16,["Acrobatics","Athletics"]],"Archeops":[98,12,10,16,["Acrobatics"]],"Bronzor":[19,6,1,16,["History","Religion"]],"Dragonair":[53,10,5,12,["Arcana"]],"Celebi":[232,12,15,16,["Arcana","Medicine","Nature"]],"Kadabra":[40,8,5,10,["Arcana","Insight"]],"Giratina":[543,20,20,25,["Arcana","Athletics","History","Insight","Religion"]],"Silicobra":[17,6,1,11,["Stealth","Survival"]],"Smoliv":[16,6,1,10,["Stealth","Nature","Survival"]],"Machamp":[107,12,10,16,["Acrobatics","Athletics"]],"Golisopod":[50,10,5,15,["Athletics","Stealth"]],"Pidove":[17,6,1,12,[]],"Fennekin":[17,6,1,12,["Perception"]],"Pignite":[50,8,5,15,["Athletics"]],"Iron Crown":[128,12,15,18,["Athletics","Persuasion"]],"Smoochum":[24,8,1,11,["Deception","Insight"]],"Cubone":[17,6,1,12,["Survival"]],"Rowlet":[18,6,1,14,["Acrobatics"]],"Cramorant":[50,8,5,14,["Perception","Survival"]],"Skorupi":[18,6,1,14,["Deception","Stealth"]],"Volcanion":[380,20,15,20,["Athletics","Intimidation","Survival"]],"Shaymin":[246,12,15,18,["Persuasion","Survival"]],"Doublade":[76,8,8,14,["Acrobatics"]],"Bounsweet":[16,6,1,11,["Nature"]],"Magmortar":[136,12,12,17,["Athletics"]],"Varoom":[16,6,1,15,["Athletics"]],"Snivy":[17,6,1,12,["Stealth"]],"Tinkatuff":[50,8,5,15,["Athletics","Survival"]],"Oshawott":[17,6,1,13,["Survival"]],"Ninetales":[40,10,5,11,["Investigation","Perception"]],"Quaxly":[17,6,1,12,["Acrobatics"]],"Meditite":[17,6,1,12,["Insight"]],"Exeggcute":[19,8,1,12,["Nature"]],"Seedot":[17,6,1,12,["Nature"]],"Flaaffy":[50,8,5,14,["Survival"]],"Croagunk":[17,6,1,12,["Survival"]],"Heracross":[50,10,5,14,["Athletics"]],"Vaporeon":[55,10,5,16,["Investigation","Perception"]],"Omastar":[105,12,8,18,["Intimidation","Survival"]],"Gastrodon":[71,12,5,20,["Survival"]],"Nidoran Macho":[17,6,1,12,["Perception"]],"Weavile":[78,10,8,16,["Deception","Stealth","Sleight of Hand"]],"Medicham":[72,10,8,14,["Acrobatics","Insight"]],"Sandslash":[50,10,5,14,["Athletics"]],"Brionne":[50,8,5,14,["Performance"]],"Typhlosion":[87,12,10,13,["Athletics"]],"Scovillain":[45,10,5,18,["Intimidation","Survival"]],"Wiglett":[14,6,1,11,["Stealth","Perception"]],"Kakuna":[29,8,2,16,["Survival"]],"Woobat":[18,6,1,14,["Perception"]],"Slurpuff":[93,12,8,16,["Investigation","Survival"]],"Luxio":[50,8,5,14,["Perception"]],"Wigglytuff":[56,12,5,14,["Insight","Persuasion"]],"Teddiursa":[16,6,1,11,["Medicine","Persuasion"]],"Chimchar":[17,6,1,12,["Acrobatics"]],"Xatu":[45,8,5,12,["Insight","Perception"]],"Roggenrola":[18,6,1,14,["Survival"]],"Hariyama":[61,12,5,16,["Athletics"]],"Trubbish":[19,6,1,13,["Survival"]],"Kilowattrel":[64,10,8,15,["Acrobatics","Investigation","Perception"]],"Dudunsparce":[88,12,8,19,["Acrobatics","Perception","Survival"]],"Claydol":[88,10,8,18,["Arcana"]],"Weepinbell":[50,8,5,15,["Nature","Survival"]],"Steenee":[45,8,5,13,["Nature"]],"Happiny":[23,10,1,16,["Medicine"]],"Mesprit":[232,12,15,16,["Arcana","History","Intimidation","Insight","Persuasion","Religion"]],"Squirtle":[18,6,1,14,["Survival"]],"Dusclops":[80,8,8,16,["Deception","Intimidation"]],"Torterra":[122,12,10,18,["Nature","Survival"]],"Charcadet":[16,6,1,12,["Acrobatics","Athletics","Intimidation"]],"Azelf":[232,12,15,17,["Arcana","History","Intimidation","Insight","Persuasion","Religion"]],"Luxray":[102,10,10,16,["Investigation","Perception"]],"Gastly":[16,6,1,11,["Deception","Stealth"]],"Reshiram":[505,20,20,20,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Shelgon":[55,8,5,16,["Athletics","Survival"]],"Liepard":[45,10,5,13,["Sleight of Hand"]],"Buizel":[17,6,1,12,["Survival"]],"Klinklang":[112,12,10,16,["Arcana"]],"Haxorus":[102,12,10,15,["Athletics"]],"Cinccino":[50,10,5,15,["Persuasion","Survival"]],"Nosepass":[21,8,1,16,["Survival"]],"Basculin":[46,10,5,15,["Intimidation"]],"Articuno":[246,12,15,18,["Arcana","Intimidation","Insight"]],"Litwick":[17,6,1,13,["Arcana"]],"Sirfetchd":[72,8,8,14,["Athletics","Intimidation","Perception"]],"Toxicroak":[55,12,5,17,["Survival"]],"Hattrem":[45,8,5,10,["Insight"]],"Meltan":[58,8,5,14,["Athletics","Survival"]],"Garbodor":[99,12,10,17,["Survival"]],"Garchomp":[126,12,12,17,["Acrobatics","Athletics","Survival"]],"Bastiodon":[71,12,5,20,["Athletics","Survival"]],"Sandy Shocks":[128,12,15,18,["Acrobatics","Athletics","History","Intimidation","Persuasion"]],"Uxie":[218,12,15,14,["Arcana","History","Intimidation","Insight","Persuasion","Religion"]],"Incineroar":[97,12,10,15,["Athletics","Intimidation"]],"Scream Tail":[128,12,15,20,["Acrobatics","Arcana","History","Nature","Persuasion"]],"Drilbur":[17,6,1,13,["Athletics"]],"Buneary":[17,6,1,13,["Perception"]],"Meowth":[16,6,1,10,["Deception","Persuasion","Sleight of Hand"]],"Stunky":[20,8,1,14,["Survival"]],"Whimsicott":[50,10,5,14,["Acrobatics","Nature"]],"Pumpkaboo":[17,6,1,12,["Deception"]],"Shiftry":[88,12,8,16,["Insight","Sleight of Hand"]],"Budew":[17,6,1,12,["Nature","Survival"]],"Lotad":[17,6,1,12,["Nature"]],"Frogadier":[47,8,5,13,["Acrobatics","Survival"]],"Wyrdeer":[80,12,8,14,["Athletics","Intimidation","Insight","Survival"]],"Ivysaur":[45,8,5,12,["Athletics","Nature"]],"Whismur":[17,6,1,12,["Performance"]],"Shroodle":[16,6,1,13,["Stealth","Survival"]],"Walrein":[165,12,12,20,["Athletics","Survival"]],"Clodsire":[65,10,5,14,["Athletics","Survival"]],"Toucannon":[85,12,8,14,["Perception"]],"Tauros":[70,10,5,16,["Athletics","Intimidation"]],"Rapidash":[98,10,10,14,["Athletics"]],"Dewpider":[18,6,1,14,["Sleight of Hand"]],"Mareanie":[19,8,1,13,["Medicine"]],"Perrserker":[50,10,5,16,["Athletics","Intimidation"]],"Noibat":[16,6,1,10,["Perception"]],"Cyclizar":[50,8,5,16,["Acrobatics","Athletics"]],"Spiritomb":[46,10,5,13,["Arcana","History"]],"Groudon":[380,20,15,20,["Athletics","History","Survival"]],"Riolu":[16,6,1,11,["Insight"]],"Pawmi":[16,6,1,10,["Acrobatics","Persuasion"]],"Cufant":[17,8,1,16,["Athletics"]],"Garganacl":[112,12,10,18,["Athletics","Medicine","Nature","Survival"]],"Stonjourner":[50,10,5,16,["History"]],"Magcargo":[88,10,8,18,["Survival"]],"Mismagius":[83,10,8,16,["Deception","Stealth"]],"Spheal":[20,8,1,15,["Survival"]],"Fletchling":[16,6,1,11,["Perception"]],"Dachsbun":[45,10,5,13,["Investigation","Persuasion"]],"Tadbulb":[17,6,1,12,["Acrobatics"]],"Pyukumuku":[43,8,5,17,["Survival"]],"Morgrem":[45,8,5,16,["Deception","Stealth","Sleight of Hand"]],"Centiskorch":[80,10,8,14,["Athletics","Intimidation","Nature"]],"Honchkrow":[89,12,8,15,["Stealth","Insight"]],"Fezandipiti":[173,12,15,15,["Acrobatics","Persuasion"]],"Excadrill":[80,10,8,17,["Athletics"]],"Ting-Lu":[218,12,15,22,["Arcana","Athletics","Deception","History","Intimidation","Religion"]],"Houndour":[17,6,1,12,["Athletics","Stealth"]],"Musharna":[105,12,8,20,["Insight"]],"Cetoddle":[19,6,1,16,["Athletics","Survival"]],"Grookey":[16,6,1,12,["Acrobatics","Nature"]],"Noivern":[102,12,10,17,["Perception"]],"Jumpluff":[107,10,10,16,["Nature"]],"Spritzee":[22,10,1,15,["Deception","Persuasion"]],"Burmy":[17,6,1,12,["Nature","Survival"]],"Probopass":[97,12,8,19,["Survival"]],"Arceus":[543,20,20,25,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Escavalier":[55,10,5,16,["Survival"]],"Paras":[18,6,1,15,["Nature"]],"Glimmora":[72,10,8,18,["Stealth","Nature","Perception"]],"Poliwag":[16,6,1,11,["Acrobatics"]],"Yanma":[58,10,5,14,["Acrobatics","Perception"]],"Skwovet":[17,6,1,13,["Perception","Survival"]],"Bramblin":[16,6,1,10,["Nature","Survival"]],"Koraidon":[486,20,20,21,["Athletics","History","Intimidation","Insight","Nature","Persuasion","Survival"]],"Kingler":[50,10,5,15,["Sleight of Hand","Survival"]],"Sinistea":[16,6,1,12,["Deception","Stealth"]],"Feebas":[16,6,1,9,["History","Survival"]],"Indeedee":[72,10,8,14,["Insight","Medicine","Persuasion"]],"Eelektross":[102,12,10,17,["Intimidation","Survival"]],"Nidoqueen":[122,12,10,18,["Perception","Survival"]],"Palkia":[486,20,20,19,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Quaquaval":[102,12,10,15,["Acrobatics","Performance"]],"Scolipede":[75,12,8,15,["Survival"]],"Lurantis":[72,10,8,15,["Nature","Survival"]],"Staryu":[16,6,1,11,["Acrobatics"]],"Swinub":[17,6,1,13,["Survival"]],"Sprigatito":[16,6,1,10,["Acrobatics","Nature"]],"Annihilape":[122,12,10,15,["Acrobatics","Athletics","Intimidation"]],"Tranquill":[50,8,5,14,["Investigation","Perception"]],"Tyrogue":[17,6,1,12,["Acrobatics"]],"Numel":[20,8,1,14,["Survival"]],"Xerneas":[505,20,20,20,["Insight","Medicine","Persuasion","Survival"]],"Turtwig":[18,6,1,14,["Nature","Survival"]],"Blissey":[150,20,10,22,["Arcana","Medicine"]],"Corvisquire":[45,8,5,13,["Intimidation","Perception"]],"Silvally":[234,20,15,19,["History","Intimidation","Religion"]],"Bunnelby":[16,6,1,10,["Survival"]],"Palafin":[80,10,8,15,["Acrobatics","Insight","Perception"]],"Goomy":[17,6,1,13,["Survival"]],"Xurkitree":[232,12,15,16,["Acrobatics","Deception","Survival"]],"Cascoon":[29,8,2,16,["Survival"]],"Rhydon":[128,12,10,17,["Athletics"]],"Talonflame":[97,12,8,16,["Perception"]],"Goldeen":[17,6,1,12,["Acrobatics"]],"Spectrier":[173,20,15,17,["Acrobatics","Stealth","Intimidation"]],"Furfrou":[59,10,5,17,["Persuasion"]],"Solosis":[17,6,1,12,["Survival"]],"Dragapult":[124,12,14,16,["Acrobatics","Arcana","Stealth"]],"Spidops":[50,10,5,12,["Acrobatics","Stealth"]],"Mantine":[72,10,8,15,["Athletics"]],"Shelmet":[17,6,1,13,["Survival"]],"Jynx":[67,10,5,14,["Deception","Insight"]],"Arctovish":[80,12,8,20,["Athletics","History","Survival"]],"Whirlipede":[50,8,5,14,["Survival"]],"Crabominable":[60,12,5,18,["Athletics"]],"Aegislash":[120,10,10,16,["Athletics"]],"Infernape":[102,12,10,15,["Acrobatics","Intimidation"]],"Venusaur":[102,12,10,14,["Athletics","Nature"]],"Clawitzer":[84,10,8,17,["Survival"]],"Arbok":[45,10,5,12,["Deception","Stealth","Intimidation"]],"Huntail":[50,8,5,15,["Deception","Survival"]],"Overqwil":[72,12,8,14,["Intimidation","Survival"]],"Rhyhorn":[40,8,1,14,["Athletics"]],"Conkeldurr":[122,12,10,19,["Athletics","Survival"]],"Doduo":[17,6,1,12,["Acrobatics","Perception"]],"Ariados":[55,10,5,17,["Stealth"]],"Tynamo":[16,6,1,10,["Survival"]],"Arrokuda":[17,6,1,12,["Acrobatics","Survival"]],"Hitmonlee":[45,10,5,12,["Acrobatics","Athletics"]],"Dottler":[25,8,2,13,["Survival"]],"Panpour":[17,6,1,13,["Acrobatics","Survival"]],"Pecharunt":[173,12,15,16,["Deception","Persuasion","Sleight of Hand"]],"Revavroom":[72,10,8,16,["Athletics","Intimidation"]],"Lokix":[45,10,5,15,["Acrobatics","Performance"]],"Gouging Fire":[128,12,15,16,["Athletics","History","Intimidation"]],"Darkrai":[467,20,20,16,["Arcana","Deception","Stealth","Intimidation","Insight"]],"Reuniclus":[132,12,10,20,["Survival"]],"Darumaka":[24,8,1,14,["Survival"]],"Charizard":[102,12,10,15,["Acrobatics","Athletics"]],"Necrozma":[486,20,20,18,["Arcana","Deception","Intimidation","Insight"]],"Chansey":[75,12,5,18,["Arcana","Medicine"]],"Pidgey":[16,6,1,10,["Perception"]],"Dewott":[50,8,5,15,["Survival"]],"Litten":[16,6,1,11,["Intimidation"]],"Zamazenta":[173,20,15,20,["Athletics","Intimidation","Insight","Perception"]],"Wormadam":[50,10,5,15,["Nature","Survival"]],"Lopunny":[55,10,5,16,["Perception"]],"Gliscor":[80,12,8,15,["Acrobatics","Stealth"]],"Sawk":[50,10,5,16,["Athletics"]],"Gogoat":[109,12,8,20,["Athletics","Survival"]],"Galvantula":[50,10,5,15,["Intimidation","Survival"]],"Haunter":[45,10,5,13,["Deception","Stealth"]],"Sealeo":[89,12,8,17,["Survival"]],"Greninja":[117,12,10,16,["Acrobatics","Stealth"]],"Lechonk":[16,6,1,13,["Investigation","Survival"]],"Magneton":[55,10,5,17,["Acrobatics","Insight"]],"Cherubi":[17,6,1,13,["Survival"]],"Jangmo-o":[17,6,1,12,["Performance"]],"Nidoking":[112,12,10,16,["Perception","Survival"]],"Dragalge":[92,8,8,19,["Deception","Stealth"]],"Zarude":[188,20,15,22,["Acrobatics","Athletics","Intimidation","Nature"]],"Passimian":[82,12,8,16,["Acrobatics","Athletics"]],"Maschiff":[17,6,1,13,["Intimidation","Persuasion"]],"Emboar":[122,12,10,18,["Athletics"]],"Dwebble":[17,6,1,12,["Survival"]],"Palpitoad":[50,8,5,15,["Survival"]],"Orthworm":[50,10,5,17,["Athletics","Stealth","Intimidation"]],"Hatterene":[102,12,10,14,["Arcana","Intimidation","Insight"]],"Stunfisk":[62,12,5,19,["Survival"]],"Sneasel":[30,8,5,12,["Deception","Stealth","Sleight of Hand"]],"Camerupt":[97,10,8,18,["Athletics"]],"Mienfoo":[16,6,1,11,["Acrobatics","Athletics"]],"Enamorus":[232,12,15,16,["Acrobatics","Nature","Persuasion"]],"Shellos":[21,8,1,16,["Survival"]],"Castform":[19,8,1,13,["Nature"]],"Regice":[366,20,15,18,["Athletics","Survival"]],"Skiddo":[20,8,1,14,["Athletics","Survival"]],"Frillish":[17,6,1,13,["Deception"]],"Vullaby":[18,6,1,14,[]],"Patrat":[16,6,1,11,["Investigation"]],"Type Null":[134,12,8,18,["History"]],"Obstagoon":[112,12,10,16,["Athletics","Deception","Intimidation"]],"Roaring Moon":[128,12,15,20,["Acrobatics","Arcana","History","Intimidation","Perception"]],"Alomomola":[65,12,5,22,["Medicine","Survival"]],"Gible":[17,6,1,13,["Survival"]],"Blaziken":[97,12,10,14,["Athletics"]],"Gigalith":[122,12,10,18,["Athletics","Survival"]],"Wooper":[17,6,1,12,["Survival"]],"Komala":[50,10,5,16,["Deception","Insight"]],"Klawf":[50,10,5,17,["Athletics","Stealth","Survival"]],"Flabebe":[17,6,1,13,["Medicine","Survival"]],"Orbeetle":[102,12,5,13,["Arcana","Insight","Nature"]],"Tatsugiri":[50,8,5,12,["Acrobatics","Deception","Persuasion"]],"Scatterbug":[16,6,1,10,["Stealth","Survival"]],"Slowpoke":[20,8,1,14,["History","Insight"]],"Servine":[50,8,5,14,["Stealth"]],"Furret":[45,10,5,12,["Acrobatics","Perception"]],"Iron Bundle":[128,12,15,14,["Acrobatics","Performance","Stealth","History","Sleight of Hand"]],"Drowzee":[17,6,1,12,["Insight","Persuasion"]],"Shieldon":[19,8,1,13,["Athletics","Survival"]],"Golem":[117,12,10,18,["Athletics","Survival"]],"Bellsprout":[18,6,1,14,["Nature","Survival"]],"Totodile":[17,6,1,13,["Athletics"]],"Mamoswine":[112,12,10,19,["Survival"]],"Ursaring":[50,12,5,14,["Athletics"]],"Herdier":[50,10,5,15,["Perception"]],"Axew":[17,6,1,12,["Athletics"]],"Rhyperior":[184,12,12,20,["Athletics","Intimidation"]],"Bellossom":[107,12,10,17,["Performance","Nature"]],"Deino":[17,6,1,13,[]],"Bergmite":[19,8,1,13,["Survival"]],"Gengar":[102,12,10,14,["Deception","Stealth"]],"Kabuto":[28,8,1,14,["Survival"]],"Vikavolt":[59,10,5,16,["Acrobatics","Survival"]],"Gulpin":[20,8,1,15,["Survival"]],"Eiscue":[50,8,5,17,["Nature","Survival"]],"Zapdos":[232,12,15,16,["Arcana","Intimidation","Insight"]],"Grotle":[50,8,5,15,["Nature","Survival"]],"Clamperl":[18,6,1,15,["Nature"]],"Vanillish":[50,8,5,14,["Survival"]],"Miraidon":[486,20,20,19,["Athletics","History","Intimidation","Insight","Nature","Persuasion","Survival"]],"Shuckle":[25,8,5,12,["Survival"]],"Tapu Fini":[380,20,15,20,["Performance","Perception","Persuasion"]],"Beheeyem":[80,10,8,16,["Arcana","Insight"]],"Vivillon":[61,12,5,16,["Performance","Survival"]],"Dewgong":[72,12,8,14,["Acrobatics"]],"Hatenna":[16,6,1,10,["Insight"]],"Goodra":[140,12,10,20,["Perception","Survival"]],"Exeggutor":[56,10,5,14,["Nature"]],"Poliwrath":[97,12,10,14,["Acrobatics","Athletics"]],"Linoone":[50,10,5,14,["Sleight of Hand"]],"Pineco":[25,8,1,17,["Nature","Survival"]],"Lugia":[524,20,20,22,["Acrobatics","Arcana","Insight"]],"Cresselia":[524,20,20,23,["Arcana","History","Insight","Religion"]],"Octillery":[45,10,5,14,["Acrobatics"]],"Samurott":[107,12,10,17,["Intimidation","Survival"]],"Toxtricity":[72,10,8,16,["Performance","Intimidation"]],"Bruxish":[50,10,5,15,["Arcana","Persuasion"]],"Flamigo":[50,10,5,17,["Athletics","Insight","Perception"]],"Frosmoth":[72,10,8,16,["Acrobatics","Nature","Persuasion"]],"Metapod":[29,8,2,16,["Survival"]],"Yamask":[17,6,1,12,["Insight"]],"Tapu Lele":[352,20,15,17,["Performance","Perception","Religion"]],"Cherrim":[55,10,5,17,["Survival"]],"Landorus":[246,12,15,18,["Acrobatics","Athletics","Nature"]],"Ceruledge":[72,10,8,16,["Acrobatics","Arcana","Athletics","Intimidation"]],"Klink":[17,6,1,13,["Arcana"]],"Poliwhirl":[45,8,5,12,["Acrobatics","Athletics"]],"Spoink":[18,6,1,14,["Acrobatics"]],"Beedrill":[47,10,5,13,["Acrobatics","Intimidation"]],"Heliolisk":[84,10,8,16,["Acrobatics","Survival"]],"Duskull":[18,6,1,14,["Deception","Intimidation"]],"Ursaluna":[132,12,10,19,["Athletics","Nature","Survival"]],"Unfezant":[88,12,8,16,["Investigation","Perception"]],"Aromatisse":[110,12,8,18,["Deception","Persuasion"]],"Krabby":[17,6,1,12,["Sleight of Hand","Survival"]],"Espathra":[80,10,8,15,["Acrobatics","Insight","Perception","Persuasion"]],"Ducklett":[18,6,1,14,["Acrobatics"]],"Granbull":[45,12,5,12,["Intimidation"]],"Farigiraf":[88,10,8,16,["Athletics","Deception","Insight","Perception"]],"Venonat":[16,6,1,11,["Nature"]],"Trapinch":[17,6,1,12,["Athletics"]],"Wurmple":[16,6,1,10,[]],"Geodude":[18,6,1,14,["Athletics","Survival"]],"Buzzwole":[246,12,15,18,["Athletics","Intimidation","Survival"]],"Carracosta":[97,12,10,17,["Athletics","Survival"]],"Regidrago":[233,20,15,28,["Arcana","Athletics","History","Intimidation"]],"Dialga":[505,20,20,20,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Stakataka":[274,12,15,22,["Athletics","Survival"]],"Cryogonal":[78,10,8,15,["Nature","Survival"]],"Arcanine":[80,10,8,16,["Arcana","Perception"]],"Munkidori":[173,12,15,15,["Acrobatics","Insight"]],"Lumineon":[55,10,5,16,["Nature","Perception"]],"Cyndaquil":[16,6,1,11,["Athletics"]],"Diglett":[18,6,1,14,["Athletics","Stealth"]],"Slowbro":[97,10,8,18,["History","Insight"]],"Raging Bolt":[128,12,15,22,["Arcana","Athletics","Intimidation"]],"Delibird":[16,6,1,10,["Acrobatics","Survival"]],"Natu":[16,6,1,11,["Insight","Perception"]],"Tirtouga":[17,6,1,13,["Survival"]],"Cacturne":[72,10,8,15,["Survival"]],"Diancie":[288,12,20,14,["Performance","Insight","Persuasion"]],"Glastrier":[188,20,15,16,["Athletics","Intimidation","Survival"]],"Ludicolo":[88,12,8,16,["Performance","Nature"]],"Flareon":[45,10,5,13,["Investigation","Perception"]],"Regigigas":[524,20,20,22,["Athletics","Intimidation","Survival"]],"Nidorino":[45,8,5,12,["Perception"]],"Muk":[80,12,8,20,["Stealth"]],"Seel":[17,6,1,12,["Acrobatics"]],"Slowking":[97,10,8,18,["History","Insight"]],"Ho-oh":[486,20,20,18,["Acrobatics","Arcana","Insight"]],"Pawmo":[45,8,5,12,["Acrobatics","Medicine","Persuasion"]],"Vespiquen":[55,10,5,17,["Survival"]],"Minun":[45,8,5,16,["Persuasion"]],"Vibrava":[72,8,8,14,["Acrobatics"]],"Yveltal":[505,20,20,20,["Athletics","Deception","Intimidation","Insight"]],"Cosmog":[148,12,1,14,["Arcana","Insight"]],"Brambleghast":[45,10,5,16,["Arcana","Intimidation","Nature","Survival"]],"Clefable":[51,12,5,12,["Insight","Persuasion"]],"Gurdurr":[55,10,5,16,["Athletics","Survival"]],"Greavard":[16,6,1,12,["Stealth","Investigation","Perception"]],"Chien-Pao":[158,12,15,16,["Acrobatics","Arcana","Deception","History","Intimidation","Survival"]],"Weedle":[17,6,1,12,[]],"Lairon":[55,10,5,16,["Athletics","Survival"]],"Malamar":[57,12,5,16,["Deception","Intimidation"]],"Graveler":[55,8,5,16,["Athletics","Survival"]],"Cleffa":[12,6,1,10,["Insight","Persuasion"]],"Poltchageist":[16,6,1,12,["Deception","Stealth"]],"Combee":[16,6,1,10,["Acrobatics"]],"Tornadus":[232,12,15,17,["Acrobatics","Athletics","Nature"]],"Nuzleaf":[50,8,5,14,["Sleight of Hand"]],"Snubbull":[16,6,1,10,["Intimidation"]],"Terrakion":[366,20,15,18,["Athletics","Survival"]],"Ferrothorn":[66,12,5,18,["Nature","Survival"]],"Mandibuzz":[88,12,8,19,["Intimidation","Perception"]],"Darmanitan":[101,12,8,18,["Survival"]],"Bisharp":[87,10,10,15,["Athletics"]],"Shiinotic":[60,10,5,18,["Nature","Survival"]],"Snom":[15,6,1,15,["Nature"]],"Wooloo":[18,6,1,14,["Perception"]],"Silcoon":[29,8,2,16,["Survival"]],"Magearna":[232,12,15,16,["Arcana","Insight","Persuasion"]],"Foongus":[20,8,1,15,["Deception","Nature"]],"Raticate":[45,10,5,13,["Stealth","Perception"]],"Plusle":[40,8,5,15,["Persuasion"]],"Greedent":[60,10,5,18,["Perception","Survival"]],"Archen":[36,6,5,13,["Acrobatics"]],"Brute Bonnet":[128,12,15,20,["Deception","Stealth","History","Nature","Survival"]],"Polteageist":[50,10,5,16,["Arcana","Deception","Stealth"]],"Salandit":[17,6,1,12,["Deception","Stealth"]],"Glalie":[97,10,10,16,["Survival"]],"Basculegion":[88,12,8,15,["Acrobatics","Athletics","Intimidation","Survival"]],"Celesteela":[246,12,15,18,["Athletics","Insight","Survival"]],"Dedenne":[48,8,5,14,["Perception"]],"Iron Thorns":[128,12,15,21,["Athletics","Deception","History","Intimidation","Persuasion"]],"Jolteon":[45,10,5,13,["Investigation","Perception"]],"Clefairy":[18,8,1,10,["Insight","Persuasion"]],"Dreepy":[15,6,1,10,["Stealth"]],"Absol":[75,10,10,15,["Insight","Survival"]],"Naganadel":[247,12,15,16,["Deception","Intimidation"]],"Swalot":[97,12,8,18,["Survival"]],"Mew":[486,20,20,18,["Arcana","History","Insight","Religion"]],"Leavanny":[88,12,8,17,["Sleight of Hand","Survival"]],"Chi-Yu":[158,12,15,14,["Arcana","Deception","Stealth","History","Insight","Religion"]],"Pyroar":[63,12,5,16,["Intimidation","Perception"]],"Relicanth":[42,10,5,18,["History","Survival"]],"Butterfree":[38,10,5,10,["Acrobatics","Persuasion"]],"Oddish":[17,6,1,12,["Nature","Survival"]],"Abomasnow":[97,12,8,18,["Intimidation","Survival"]],"Eldegoss":[50,10,5,15,["Medicine","Nature"]],"Masquerain":[50,10,5,14,["Acrobatics"]],"Gligar":[18,8,1,12,["Acrobatics","Stealth"]],"Clobbopus":[16,6,1,14,["Acrobatics","Athletics"]],"Combusken":[45,8,5,12,["Athletics"]],"Ekans":[16,6,1,11,["Deception","Stealth"]],"Kecleon":[44,8,5,15,["Deception","Stealth"]],"Ogerpon":[173,12,15,15,["Acrobatics","Performance","Deception","Sleight of Hand"]],"Drizzile":[45,8,5,12,["Stealth","Perception","Sleight of Hand"]],"Electrode":[50,10,5,15,["Stealth"]],"Scorbunny":[16,6,1,11,["Acrobatics","Athletics"]],"Shellder":[18,6,1,14,["Survival"]],"Amoonguss":[66,12,5,18,["Deception","Nature"]],"Timburr":[18,6,1,14,["Athletics"]],"Anorith":[17,6,1,12,["Survival"]],"Pancham":[20,8,1,14,["Intimidation"]],"Noctowl":[40,10,5,10,["Stealth","Perception"]],"Victreebel":[122,12,10,18,["Nature","Survival"]],"Litleo":[19,8,1,13,["Perception"]],"Arctozolt":[80,12,8,20,["Athletics","History","Survival"]],"Flutter Mane":[128,12,15,14,["Acrobatics","Arcana","Deception","Stealth","History"]],"Flapple":[50,10,5,14,["Deception","Stealth","Nature"]],"Drifloon":[23,10,1,16,["Survival"]],"Drakloak":[64,8,8,12,["Acrobatics","Stealth"]],"Nincada":[16,6,1,10,["Nature"]],"Piplup":[17,6,1,13,["Survival"]],"Decidueye":[112,12,10,17,["Acrobatics","Nature"]],"Pachirisu":[20,8,1,15,["Acrobatics","Perception"]],"Smeargle":[18,8,1,10,["Performance","Sleight of Hand"]],"Wailord":[105,12,8,20,["Nature","Survival"]],"Pidgeotto":[40,8,5,10,["Perception"]],"Archaludon":[112,12,10,20,["Athletics","Intimidation","Insight"]],"Sunflora":[55,10,5,16,["Nature"]],"Vulpix":[16,6,1,10,["Investigation","Perception"]],"Iron Jugulis":[128,12,15,16,["Acrobatics","Deception","Stealth","History","Intimidation"]],"Glameow":[17,6,1,12,["Stealth","Perception"]],"Minccino":[17,6,1,12,["Persuaion"]],"Crustle":[55,12,5,17,["Athletics","Survival"]],"Gyarados":[80,12,8,16,["Athletics","Intimidation"]],"Pelipper":[50,10,5,14,["Perception"]],"Houndstone":[50,10,5,15,["Stealth","Intimidation","Investigation","Perception"]],"Swellow":[40,8,5,10,["Perception"]],"Dolliv":[45,8,5,13,["Stealth","Nature","Survival"]],"Sudowoodo":[50,10,5,14,["Nature","Survival"]],"Monferno":[45,8,5,13,["Acrobatics","Intimidation"]],"Charmeleon":[40,8,5,11,["Acrobatics"]],"Bronzong":[60,10,5,18,["History","Religion"]],"Pawniard":[17,6,1,12,["Athletics"]],"Treecko":[16,6,1,11,["Acrobatics"]],"Blipbug":[15,6,1,8,[]],"Lunatone":[40,10,5,16,["Arcana"]],"Rookidee":[16,6,1,10,["Intimidation","Perception"]],"Palossand":[89,12,8,17,["Sleight of Hand","Survival"]],"Sizzlipede":[16,6,1,12,["Stealth","Nature"]],"Jigglypuff":[18,8,1,10,["Performance","Persuasion"]],"Sneasler":[78,12,8,16,["Acrobatics","Athletics","Stealth"]],"Taillow":[16,6,1,10,["Perception"]],"Altaria":[88,10,8,18,["Arcana","Persuasion"]],"Elekid":[26,8,1,13,["Athletics"]],"Drednaw":[80,10,8,19,["Survival"]],"Avalugg":[93,12,8,17,["Survival"]],"Voltorb":[17,6,1,12,["Stealth"]],"Stufful":[20,8,1,15,["Athletics"]],"Kangaskhan":[60,12,8,15,["Athletics","Intimidation","Perception"]],"Grimer":[19,6,1,16,["Stealth"]],"Koffing":[18,6,1,14,["Deception"]],"Glaceon":[55,10,5,17,["Perception","Survival"]],"Purugly":[50,10,5,15,["Intimidation","Perception"]],"Fearow":[40,8,5,10,["Perception"]],"Gothorita":[50,8,5,15,["Arcana","Insight"]],"Kricketot":[16,6,1,10,["Performance"]],"Cosmoem":[236,12,8,18,["Arcana","Insight"]],"Metagross":[150,12,12,18,["Athletics","Insight"]],"Lycanroc":[55,10,5,16,["Survival"]],"Tinkaton":[112,12,10,16,["Athletics","Intimidation","Investigation","Survival"]],"Sandaconda":[72,10,8,14,["Stealth","Intimidation","Survival"]],"Pikachu":[16,6,1,10,["Acrobatics","Persuasion"]],"Chewtle":[16,6,1,14,["Survival"]],"Dubwool":[50,10,5,18,["Athletics","Perception"]],"Armarouge":[80,10,8,18,["Acrobatics","Arcana","Athletics","Intimidation"]],"Registeel":[380,20,15,20,["Athletics","Survival"]],"Pidgeot":[77,12,8,12,["Perception"]],"Entei":[232,12,15,16,["Athletics","Intimidation"]],"Deerling":[17,6,1,13,["Perception","Survival"]],"Larvitar":[20,8,1,15,["Athletics"]],"Chandelure":[107,12,10,16,["Arcana","Intimidation"]],"Lampent":[50,8,5,14,["Arcana","Intimidation"]],"Togekiss":[131,12,12,16,["Arcana","Persuasion"]],"Slugma":[18,6,1,15,["Survival"]],"Fomantis":[16,6,1,11,["Nature"]],"Cradily":[97,12,8,19,["Deception","Survival"]],"Scyther":[58,10,5,12,["Acrobatics"]],"Tangela":[35,8,5,15,["Nature"]],"Farfetchd":[25,8,1,12,["Intimidation","Perception"]],"Rillaboom":[112,12,10,19,["Athletics","Performance","Nature"]],"Klang":[50,10,5,15,["Arcana"]],"Yanmega":[125,12,10,17,["Acrobatics","Perception"]],"Spearow":[16,6,1,10,["Perception"]],"Nidoran Femea":[17,6,1,12,["Perception"]],"Baxcalibur":[188,12,15,19,["Athletics","Intimidation","Survival"]],"Lunala":[335,20,15,20,["Acrobatics","Arcana","Insight"]],"Spewpa":[24,6,2,11,["Stealth","Survival"]],"Wugtrio":[40,10,5,11,["Stealth","Perception"]],"Carbink":[68,6,8,16,["Survival"]],"Cofagrigus":[50,10,5,14,["Intimidation","Insight"]],"Tangrowth":[128,12,12,18,["Nature","Survival"]],"Vigoroth":[50,8,5,14,["Survival"]],"Aipom":[25,8,1,14,["Acrobatics","Sleight of Hand"]],"Nacli":[16,6,1,10,["Nature","Survival"]],"Magikarp":[17,6,1,13,[]],"Skuntank":[66,12,5,18,["Survival"]],"Persian":[40,10,5,10,["Deception","Persuasion","Sleight of Hand"]],"Runerigus":[50,10,5,14,["Intimidation","Insight"]],"Lapras":[70,10,5,12,["Persuasion","Survival"]],"Starly":[16,6,1,10,["Perception"]],"Morpeko":[18,8,1,14,["Acrobatics","Perception"]],"Ferroseed":[19,8,1,13,["Nature","Survival"]],"Forretress":[109,12,8,20,["Nature","Survival"]],"Hawlucha":[86,10,8,16,["Acrobatics","Athletics"]],"Marowak":[50,10,5,14,["Athletics","Survival"]],"Regirock":[380,20,15,20,["Athletics","Survival"]],"Rotom":[44,8,5,14,["Arcana"]],"Magnemite":[18,6,1,14,["Acrobatics","Insight"]],"Hippowdon":[66,12,5,19,["Athletics","Survival"]],"Mimikyu":[43,10,5,16,["Arcana","Performance"]],"Volbeat":[45,8,5,16,["Nature","Persuasion"]],"Klefki":[48,8,5,15,["Deception"]],"Chingling":[17,6,1,12,["Performance"]],"Urshifu":[112,12,10,16,["Acrobatics","Athletics","Intimidation","Insight"]],"Unown":[20,10,1,12,["Arcana","History"]],"Stantler":[30,8,5,12,["Athletics","Intimidation"]],"Kleavor":[102,12,10,15,["Athletics","Intimidation","Survival"]],"Cacnea":[17,6,1,12,["Survival"]],"Electrike":[16,6,1,11,["Acrobatics"]],"Bidoof":[17,6,1,13,["Survival"]],"Vanillite":[17,6,1,12,["Survival"]],"Squawkabilly":[50,8,5,13,["Performance","Deception"]],"Swoobat":[50,10,5,15,["Perception"]],"Purrloin":[16,6,1,10,["Sleight of Hand"]],"Rampardos":[61,10,5,16,["Athletics","Survival"]],"Stoutland":[122,12,10,18,["Perception"]],"Rolycoly":[18,6,1,14,["Athletics","Survival"]],"Pichu":[12,6,1,10,["Acrobatics","Persuasion"]],"Mudsdale":[66,12,5,19,["Survival"]],"Electivire":[136,12,12,17,["Athletics"]],"Girafarig":[48,8,5,13,["Athletics"]],"Prinplup":[50,8,5,15,["Survival"]],"Roserade":[70,10,10,16,["Deception","Nature"]],"Gossifleur":[18,6,1,14,["Medicine","Nature"]],"Roselia":[43,8,5,16,["Nature","Survival"]],"Iron Moth":[128,12,15,17,["Acrobatics","History","Intimidation","Nature","Perception"]],"Blacephalon":[218,12,15,14,["Performance","Deception"]],"Bonsly":[17,6,1,13,["Survival"]],"Mewtwo":[486,20,20,18,["Arcana","History","Insight","Religion"]],"Suicune":[218,12,15,15,["Athletics","Intimidation"]],"Corsola":[21,8,1,16,["Stealth","Survival"]],"Skarmory":[68,10,8,14,["Athletics","Perception"]],"Bibarel":[55,10,5,16,["Survival"]],"Great Tusk":[128,12,15,22,["Athletics","Deception","History","Intimidation","Survival"]],"Bewear":[71,12,5,20,["Athletics"]],"Sylveon":[52,10,5,15,["Deception","Persuasion"]],"Espeon":[45,10,5,13,["Insight","Persuasion"]],"Tinkatink":[17,6,1,13,["Athletics","Survival"]],"Seviper":[38,10,5,15,["Deception","Intimidation"]],"Carvanha":[17,6,1,12,["Intimidation"]],"Honedge":[17,6,1,12,["Acrobatics"]],"Salamence":[121,12,12,16,["Acrobatics","Athletics"]],"Gholdengo":[112,12,10,17,["Acrobatics","Insight","Persuasion"]],"Chinchou":[17,6,1,13,["Stealth"]],"Gumshoos":[61,10,5,16,["Insight","Investigation"]],"Dartrix":[50,8,5,15,["Acrobatics"]],"Diggersby":[57,10,5,17,["Survival"]],"Raboot":[45,8,5,11,["Acrobatics","Athletics"]],"Serperior":[107,12,10,16,["Deception","Stealth"]],"Cranidos":[20,8,1,14,["Survival"]],"Crawdaunt":[50,8,5,14,["Athletics","Nature"]],"Aurorus":[118,12,8,20,["Survival"]],"Dunsparce":[20,10,1,14,["Acrobatics","Perception"]],"Milotic":[88,10,8,18,["Persuasion"]],"Kingambit":[112,12,10,20,["Athletics","History","Intimidation"]],"Braixen":[47,8,5,13,["Perception"]],"Nickit":[16,6,1,10,["Stealth","Sleight of Hand"]],"Tyrantrum":[92,12,8,18,["Athletics","Intimidation","Survival"]],"Ninjask":[40,8,5,10,["Stealth","Nature"]],"Poochyena":[16,6,1,10,["Stealth"]],"Keldeo":[366,20,15,19,["Acrobatics","Athletics"]],"Walking Wake":[128,12,15,18,["Athletics","History","Survival"]],"Aron":[17,6,1,13,["Athletics"]],"Kubfu":[45,8,5,10,["Acrobatics","Athletics","Insight"]],"Shinx":[16,6,1,11,["Perception"]],"Nymble":[15,6,1,9,["Acrobatics","Performance"]],"Audino":[70,12,5,18,["Medicine","Perception"]],"Leafeon":[55,10,5,16,["Nature","Perception"]],"Chimecho":[83,8,8,16,["Performance"]],"Golett":[17,6,1,13,["Arcana","Athletics"]],"Quaxwell":[45,8,5,14,["Acrobatics","Performance"]],"Arctibax":[50,8,5,16,["Athletics","Survival"]],"Farfetch'd":[25,8,1,12,["Intimidation","Perception"]],"Elgyem":[18,6,1,14,["Arcana","Insight"]],"Finizen":[17,6,1,13,["Acrobatics","Insight"]],"Gimmighoul":[18,6,1,14,["Deception","Stealth","Sleight of Hand"]],"Toedscruel":[80,10,8,16,["Athletics","Nature"]],"Miltank":[80,12,8,14,["Athletics","Survival"]],"Guzzlord":[302,12,15,26,["Athletics","Intimidation","Survival"]],"Scrafty":[55,12,5,17,["Athletics","Survival"]],"Grumpig":[88,10,8,18,["Acrobatics"]],"Sawsbuck":[55,12,5,17,["Perception","Survival"]],"Pinsir":[60,10,5,15,["Athletics"]],"Illumise":[45,8,5,15,["Nature","Persuasion"]],"Mabosstiff":[72,10,8,16,["Athletics","Intimidation","Perception"]],"Boldore":[55,10,5,16,["Athletics","Survival"]],"Raichu":[50,10,5,15,["Acrobatics"]],"Mime Jr":[16,6,1,11,["Performance"]],"Tandemaus":[16,6,1,12,["Stealth","Investigation","Perception","Survival"]],"Skeledirge":[112,12,10,19,["Arcana","Athletics","Performance"]],"Durant":[48,8,5,12,["Survival"]],"Pansear":[17,6,1,13,["Acrobatics","Survival"]],"Beartic":[97,12,8,18,["Athletics","Survival"]],"Throh":[80,12,5,20,["Athletics"]],"Mudbray":[20,8,1,14,["Survival"]],"Grubbin":[17,6,1,12,["Survival"]],"Iron Leaves":[128,12,15,17,["Athletics","Stealth","Investigation"]],"Aerodactyl":[102,12,10,16,["Investigation","Perception"]],"Ponyta":[18,8,1,10,["Athletics"]],"Espurr":[18,8,1,11,["Insight"]],"Magnezone":[133,12,12,17,["Acrobatics","Insight"]],"Delcatty":[45,8,5,12,["Insight","Persuasion"]],"Wingull":[16,6,1,10,["Perception"]],"Pikipek":[16,6,1,10,["Perception"]],"Drampa":[75,10,10,17,["History","Persuasion","Religion"]],"Copperajah":[88,12,8,19,["Athletics","Intimidation"]],"Snorlax":[132,12,10,20,["Survival"]],"Froslass":[97,10,10,16,["Survival"]],"Meloetta":[246,12,15,19,["Acrobatics","Performance","Persuasion"]],"Crocalor":[50,8,5,17,["Athletics"]],"Araquanid":[60,10,5,18,["Sleight of Hand"]],"Tepig":[18,6,1,14,["Athletics"]],"Solrock":[40,10,5,16,["Arcana"]],"Cursola":[72,10,8,16,["Stealth"]],"Watchog":[50,10,5,15,["Investigation"]],"Tropius":[82,10,8,20,["Athletics","Nature"]],"Nidorina":[45,8,5,12,["Perception"]],"Melmetal":[198,12,15,20,["Athletics","Survival"]],"Calyrex":[173,20,15,15,["Animal Handling","Arcana","Athletics","Stealth","History","Intimidation","Insight","Investigation","Nature","Perception","Persuasion"]],"Lanturn":[50,12,5,15,["Stealth"]],"Phione":[232,12,15,16,["Persuasion","Survival"]],"Lombre":[50,8,5,14,["Nature"]],"Surskit":[17,6,1,12,["Acrobatics"]],"Machop":[17,6,1,12,["Acrobatics","Athletics"]],"Delphox":[117,12,10,17,["Insight","Perception"]],"Gourgeist":[84,10,8,17,["Deception"]],"Snover":[20,8,1,14,["Survival"]],"Kabutops":[89,12,8,15,["Intimidation","Survival"]],"Barraskewda":[64,10,8,14,["Acrobatics","Athletics","Intimidation","Survival"]],"Dhelmise":[85,10,10,17,["Insight","Survival"]],"Wobbuffet":[56,12,5,20,["Survival"]],"Abra":[15,6,1,8,["Arcana","Insight"]],"Yungoos":[19,8,1,12,["Insight","Investigation"]],"Rayquaza":[380,20,15,20,["Athletics","History","Survival"]],"Krookodile":[117,12,10,18,["Intimidation","Survival"]],"Charmander":[16,6,1,11,["Acrobatics"]],"Murkrow":[20,10,1,12,["Deception","Insight"]],"Meganium":[112,12,10,16,["Nature"]],"Primeape":[45,10,5,13,["Acrobatics","Athletics"]],"Snorunt":[17,6,1,12,["Survival"]],"Latias":[380,20,15,20,["Acrobatics","Stealth"]],"Azurill":[14,6,1,12,[]],"Turtonator":[100,10,10,16,["Athletics","Intimidation"]],"Makuhita":[21,8,1,16,["Athletics"]],"Amaura":[23,10,1,16,["Survival"]],"Electabuzz":[68,10,5,15,["Athletics"]],"Piloswine":[80,12,8,16,["Survival"]],"Cutiefly":[16,6,1,11,["Insight"]],"Swadloon":[50,8,5,15,["Survival"]],"Finneon":[17,6,1,13,["Nature","Perception"]],"Popplio":[17,6,1,13,["Performance"]],"Staravia":[45,8,5,13,["Perception"]],"Mothim":[45,10,5,13,["Nature","Survival"]],"Thundurus":[232,12,15,17,["Acrobatics","Athletics","Nature"]],"Wailmer":[21,8,1,17,["Nature","Survival"]],"Sentret":[16,6,1,10,["Acrobatics","Perception"]],"Whiscash":[60,12,5,18,["Survival"]],"Floatzel":[55,10,5,16,["Medicine","Survival"]],"Milcery":[16,6,1,13,["Nature","Persuasion"]],"Zebstrika":[80,10,8,16,["Athletics"]],"Grovyle":[40,8,5,11,["Acrobatics","Nature"]],"Exploud":[107,12,10,15,["Performance"]],"Steelix":[147,12,10,20,["Athletics"]],"Breloom":[50,10,5,14,["Survival"]],"Quagsire":[45,12,5,12,["Athletics","Survival"]],"Zygarde":[448,20,20,15,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Cetitan":[104,10,8,19,["Athletics","Intimidation","Survival"]],"Vanilluxe":[107,12,10,17,["Survival"]],"Ledian":[50,8,5,14,["Nature"]],"Sewaddle":[17,6,1,13,["Survival"]],"Flittle":[15,6,1,12,["Acrobatics","Perception"]],"Lileep":[21,8,1,16,["Deception","Survival"]],"Ambipom":[94,10,8,16,["Acrobatics","Sleight of Hand"]],"Fuecoco":[18,6,1,14,["Athletics"]],"Sceptile":[92,12,10,13,["Acrobatics","Nature"]],"Eternatus":[203,20,15,24,["Arcana","Athletics","Deception","Intimidation","Insight"]],"Toxel":[16,6,1,10,["Performance"]],"Golurk":[80,12,8,17,["Arcana","Athletics"]],"Tarountula":[16,6,1,10,["Acrobatics","Stealth"]],"Bulbasaur":[17,6,1,12,["Athletics","Nature"]],"Mr. Rime":[82,10,10,11,["Arcana","Performance","Persuasion"]],"Magby":[26,8,1,13,["Athletics"]],"Poipole":[120,12,8,15,["Deception","Intimidation"]],"Quilladin":[52,8,5,14,["Survival"]],"Wo-Chien":[173,12,15,18,["Arcana","Deception","History","Nature","Religion","Survival"]],"Zacian":[173,20,15,20,["Acrobatics","Athletics","Intimidation","Perception"]],"Solgaleo":[335,20,15,20,["Arcana","Athletics","Insight"]],"Alakazam":[87,12,10,12,["Arcana","Insight"]],"Rattata":[16,6,1,11,["Stealth","Perception"]],"Hoothoot":[16,6,1,10,["Stealth","Perception"]],"Floette":[52,8,5,14,["Medicine","Survival"]],"Iron Valiant":[128,12,15,14,["Acrobatics","Athletics","History","Intimidation","Persuasion"]],"Cottonee":[17,6,1,12,["Nature"]],"Donphan":[55,10,5,16,["Athletics","Survival"]],"Fletchinder":[52,8,5,14,["Perception"]],"Zoroark":[72,10,8,14,["Deception","Intimidation"]],"Hitmonchan":[45,10,5,12,["Acrobatics","Athletics"]],"Dodrio":[64,10,8,13,["Acrobatics","Perception"]],"Zekrom":[505,20,20,20,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Virizion":[366,20,15,18,["Acrobatics","Survival"]],"Iron Treads":[128,12,15,19,["Athletics","History","Intimidation","Persuasion","Survival"]],"Lillipup":[17,6,1,12,["Perception"]],"Golduck":[72,10,8,14,["Insight"]],"Dondozo":[132,12,10,20,["Athletics","Intimidation","Survival"]],"Manectric":[72,8,8,15,["Acrobatics"]],"Fraxure":[45,8,5,13,["Athletics"]],"Shedinja":[1,0,5,10,["Insight","Nature"]],"Veluza":[50,10,5,18,["Acrobatics","Athletics","Intimidation","Survival"]],"Mudkip":[17,6,1,13,["Perception"]],"Gallade":[101,10,8,18,["Acrobatics","Persuasion"]],"Swanna":[55,10,5,16,["Performance"]],"Azumarill":[51,12,5,12,["Acrobatics"]],"Toxapex":[97,10,8,18,["Medicine"]],"Sunkern":[18,6,1,15,["Nature"]],"Crabrawler":[17,6,1,13,["Athletics"]],"Morelull":[17,6,1,13,["Nature"]],"Chesnaught":[117,12,10,17,["Survival"]],"Chespin":[17,6,1,13,["Survival"]],"Mankey":[16,6,1,11,["Acrobatics","Athletics"]],"Arboliva":[112,10,10,16,["Stealth","Nature","Survival"]],"Staraptor":[107,12,10,17,["Intimidation","Perception"]],"Skrelp":[17,6,1,13,["Deception","Stealth"]],"Qwilfish":[20,6,5,14,["Intimidation"]],"Salazzle":[72,10,8,15,["Deception","Stealth"]],"Munna":[20,8,1,15,["Insight"]],"Gorebyss":[50,8,5,15,["Persuasion","Survival"]],"Kyogre":[380,20,15,20,["Athletics","History","Survival"]],"Applin":[17,6,1,12,["Deception","Stealth","Nature"]],"Kricketune":[45,10,5,12,["Performance"]],"Shroomish":[18,6,1,14,["Survival"]],"Sharpedo":[72,10,8,14,["Athletics","Intimidation"]],"Volcarona":[105,12,8,16,["Survival"]],"Gardevoir":[82,10,10,10,["Arcana","Insight"]],"Pawmot":[92,10,10,14,["Acrobatics","Medicine","Persuasion"]],"Tyranitar":[133,12,10,20,["Athletics","Survival"]],"Duraludon":[64,10,8,17,["Athletics","Intimidation","Insight"]],"Oinkologne":[60,10,5,17,["Investigation","Survival"]],"Pangoro":[101,12,8,18,["Athletics","Intimidation"]],"Shuppet":[16,6,1,11,["Deception","Stealth"]],"Falinks":[45,10,5,16,["Athletics","Intimidation","Perception","Survival"]],"Mightyena":[45,10,5,12,["Stealth"]],"Beldum":[18,6,1,14,["Insight"]],"Hippopotas":[20,8,1,14,["Survival"]],"Primarina":[107,12,10,16,["Performance","Persuasion"]],"Gothitelle":[107,12,10,16,["Arcana","Insight"]],"Feraligatr":[107,12,10,17,["Athletics"]],"Misdreavus":[40,8,5,14,["Deception","Stealth"]],"Helioptile":[16,6,1,11,["Acrobatics","Survival"]],"Scraggy":[18,6,1,14,["Survival"]],"Maushold":[72,10,8,14,["Stealth","Investigation","Perception","Survival"]],"Ribombee":[50,10,5,14,["Acrobatics","Insight"]],"Dratini":[20,8,1,10,["Arcana"]],"Inteleon":[102,12,10,14,["Acrobatics","Stealth","Perception","Sleight of Hand"]],"Manaphy":[246,12,15,18,["Persuasion","Survival"]],"Banette":[72,8,8,14,["Deception","Stealth"]],"Heatran":[486,20,20,19,["Athletics","Survival"]],"Raikou":[218,12,15,15,["Acrobatics","Intimidation"]],"Krokorok":[50,8,5,14,["Intimidation","Survival"]],"Kartana":[218,12,15,14,["Acrobatics","Deception","Sleight of Hand"]],"Dracovish":[80,12,8,18,["Athletics","History","Survival"]],"Torkoal":[55,10,5,16,["Athletics"]],"Torracat":[45,8,5,13,["Intimidation"]],"Drapion":[55,10,5,16,["Deception","Intimidation"]],"Seadra":[64,10,8,13,["Acrobatics"]],"Dusknoir":[126,12,12,17,["Deception","Intimidation"]],"Coalossal":[122,12,10,18,["Athletics","Intimidation","Survival"]],"Naclstack":[45,8,5,15,["Nature","Survival"]],"Sandile":[17,6,1,12,["Survival"]],"Beautifly":[45,10,5,13,["Acrobatics"]],"Toedscool":[17,6,1,12,["Athletics","Nature"]],"Wartortle":[50,8,5,15,["Survival"]],"Tapu Koko":[352,20,15,17,["Performance","Investigation","Perception"]],"Gothita":[17,6,1,13,["Insight"]],"Dracozolt":[80,12,8,18,["Athletics","History","Survival"]],"Hypno":[45,12,5,13,["Insight","Persuasion"]],"Zubat":[17,6,1,12,["Stealth"]],"Appletun":[60,10,5,18,["Deception","Nature","Survival"]],"Bayleef":[40,8,5,11,["Nature"]],"Dugtrio":[55,10,5,16,["Athletics","Stealth"]],"Wishiwashi":[18,8,1,10,[]],"Flygon":[126,12,12,17,["Acrobatics"]],"Cobalion":[366,20,15,18,["Athletics","Persuasion"]],"Bombirdier":[50,10,5,16,["Intimidation","Perception","Sleight of Hand"]],"Trevenant":[84,12,8,17,["Deception","Intimidation","Survival"]],"Grapploct":[50,10,5,16,["Acrobatics","Athletics"]],"Mareep":[17,6,1,13,["Survival"]],"Tentacruel":[50,10,5,15,["Sleight of Hand"]],"Starmie":[64,10,8,13,["Acrobatics"]],"Slaking":[112,12,10,16,["Intimidation","Survival"]],"Wimpod":[17,6,1,12,["Stealth","Survival"]],"Gabite":[50,8,5,15,["Medicine","Survival"]],"Genesect":[232,12,15,17,["Acrobatics","Arcana","Athletics","Survival"]],"Sableye":[35,8,5,14,["Deception","Stealth"]],"Lickilicky":[147,12,10,18,["Perception"]],"Sliggoo":[84,8,8,17,["Perception","Survival"]],"Regieleki":[158,20,15,14,["Acrobatics","Arcana","History","Insight"]],"Inkay":[17,6,1,12,["Deception","Stealth"]],"Weezing":[88,10,8,18,["Deception"]],"Phanpy":[17,6,1,12,["Athletics","Survival"]],"Ralts":[16,6,1,10,["Insight"]],"Growlithe":[16,6,1,10,["Perception"]],"Skitty":[16,6,1,11,["Persuasion"]],"Sigilyph":[58,10,5,15,["Arcana","Insight"]],"Bellibolt":[60,10,5,18,["Insight","Nature"]],"Swampert":[117,12,10,18,["Athletics","Survival"]],"Swirlix":[19,8,1,13,["Survival"]],"Kyurem":[524,20,20,22,["Acrobatics","Animal Handling","Arcana","Athletics","Performance","Deception","Stealth","History","Intimidation","Insight","Investigation","Medicine","Nature","Perception","Persuasion","Sleight of Hand","Religion","Survival"]],"Jirachi":[246,12,15,18,["Arcana","Insight","Persuasion"]],"Loudred":[45,10,5,13,["Performance"]],"Luvdisc":[38,8,5,12,["Acrobatics","Persuasion"]],"Igglybuff":[12,6,1,10,["Insight","Persuasion"]],"Tapu Bulu":[366,20,15,18,["Performance","Nature","Perception"]],"Fidough":[16,6,1,10,["Investigation","Persuasion"]],"Duosion":[50,10,5,15,["Survival"]],"Munchlax":[25,10,1,20,["Survival"]],"Tentacool":[18,6,1,14,["Sleight of Hand"]],"Rellor":[16,6,1,12,["Athletics","Nature","Survival"]],"Emolga":[34,8,5,14,["Acrobatics","Perception"]],"Cinderace":[102,12,10,15,["Acrobatics","Athletics","Performance"]],"Pansage":[17,6,1,13,["Acrobatics","Survival"]],"Bouffalant":[64,12,5,18,["Athletics","Intimidation"]],"Chatot":[46,10,5,13,["Performance"]],"Simisear":[80,10,8,16,["Acrobatics","Survival"]],"Comfey":[43,8,5,16,["Medicine","Nature"]],"Carnivine":[54,10,5,16,["Deception","Survival"]],"Kingdra":[99,12,10,14,["Acrobatics"]],"Tyrunt":[18,6,1,14,["Athletics","Survival"]],"Tympole":[17,6,1,12,["Survival"]],"Skiploom":[50,8,5,14,["Nature"]],"Charjabug":[27,8,2,15,["Survival"]],"Rufflet":[20,8,1,15,["Perception"]],"Floragato":[45,8,5,11,["Acrobatics","Nature","Sleight of Hand"]],"Pincurchin":[45,8,5,18,["Nature","Survival"]],"Bagon":[17,6,1,12,["Athletics"]],"Spinda":[20,8,1,14,["Deception"]],"Alcremie":[50,10,5,16,["Medicine","Nature","Persuasion"]],"Machoke":[50,8,5,14,["Acrobatics","Athletics"]],"Zorua":[16,6,1,11,["Deception"]],"Zeraora":[232,12,15,17,["Acrobatics","Athletics"]],"Iron Hands":[128,12,15,22,["Athletics","Deception","History","Intimidation","Sleight of Hand"]],"Tsareena":[107,10,10,17,["Nature","Survival"]],"Braviary":[97,12,8,18,["Perception","Survival"]],"Pheromosa":[232,12,15,16,["Acrobatics","Persuasion","Survival"]],"Thievul":[50,10,5,12,["Deception","Stealth","Sleight of Hand"]],"Crobat":[112,12,10,16,["Stealth"]],"Binacle":[17,6,1,13,["Sleight of Hand"]],"Grafaiai":[64,10,8,15,["Acrobatics","Deception","Stealth","Sleight of Hand","Survival"]],"Ditto":[19,8,1,12,["Deception","Insight"]],"Spinarak":[18,6,1,15,["Stealth"]],"Gloom":[50,8,5,15,["Nature","Survival"]],"Hitmontop":[45,10,5,12,["Acrobatics","Intimidation"]],"Lucario":[50,10,5,14,["Insight"]],"Meowstic":[58,10,5,14,["Insight","Perception"]],"Togepi":[17,6,1,12,["Arcana","Persuasion"]],"Magmar":[68,10,5,15,["Athletics"]],"Marshadow":[246,12,15,18,["Deception","Insight","Persuasion"]],"Rabsca":[50,10,5,16,["Arcana","Insight","Nature"]],"Zweilous":[50,8,5,15,["Survival"]],"Venipede":[16,6,1,10,["Survival"]],"Zigzagoon":[16,6,1,10,["Sleight of Hand"]],"Baltoy":[17,6,1,13,["Arcana"]],"Florges":[127,10,10,18,["Medicine","Persuasion","Survival"]],"Oricorio":[50,10,5,16,["Performance"]],"Barbaracle":[84,10,8,17,["Athletics","Sleight of Hand"]],"Latios":[366,20,15,18,["Acrobatics","Athletics"]],"Golbat":[50,10,5,14,["Stealth"]],"Wattrel":[16,6,1,12,["Acrobatics","Perception"]],"Ledyba":[17,6,1,12,["Nature"]],"Simipour":[80,10,8,16,["Acrobatics","Survival"]],"Barboach":[17,6,1,12,["Investigation","Perception"]],"Porygon":[35,8,5,16,["History"]],"Larvesta":[42,6,1,13,["Survival"]],"Parasect":[55,10,5,16,["Nature","Survival"]],"Druddigon":[52,10,5,15,["Athletics"]],"Capsakid":[16,6,1,14,["Intimidation","Survival"]],"Croconaw":[50,8,5,15,["Athletics"]],"Cloyster":[55,12,5,16,["Survival"]],"Jellicent":[88,12,8,18,["Deception"]],"Caterpie":[15,6,1,8,[]],"Okidogi":[173,12,15,15,["Athletics","Intimidation"]],"Thwackey":[45,8,5,14,["Acrobatics","Performance","Nature"]],"Accelgor":[72,10,8,15,["Acrobatics","Athletics"]],"Drifblim":[77,12,5,20,["Survival"]],"Rockruff":[17,6,1,12,["Survival"]],"Simisage":[80,10,8,16,["Acrobatics","Survival"]],"Trumbeak":[40,8,5,11,["Perception"]],"Corviknight":[112,12,10,17,["Athletics","Intimidation","Perception"]],"Phantump":[17,6,1,13,["Survival"]],"Hoopa":[326,12,20,18,["Deception","Stealth","Sleight of Hand"]],"Minior":[43,10,5,15,["Arcana","Survival"]],"Dragonite":[173,12,15,16,["Arcana","Insight"]],"Impidimp":[16,6,1,14,["Deception","Sleight of Hand"]],"Mienshao":[72,10,8,15,["Acrobatics","Athletics"]],"Meowscarada":[102,12,10,14,["Acrobatics","Nature","Sleight of Hand"]],"Petilil":[17,6,1,12,["Nature","Survival"]],"Grimmsnarl":[112,12,10,16,["Arcana","Athletics","Deception","Intimidation"]],"Slakoth":[18,6,1,14,["Survival"]],"Lickitung":[70,10,5,15,["Perception"]],"Wynaut":[20,8,1,14,[]],"Boltund":[64,10,8,15,["Athletics","Investigation"]],"Metang":[50,10,5,15,["Athletics","Insight"]],"Hydrapple":[112,12,10,17,["Deception","Stealth","Intimidation","Nature"]],"Vileplume":[107,12,10,16,["Nature","Persuasion","Survival"]],"Nihilego":[260,12,15,20,["Deception","Nature","Survival"]],"Carkol":[53,8,5,16,["Athletics","Survival"]],"Umbreon":[45,10,5,12,["Deception","Stealth"]],"Blitzle":[16,6,1,11,["Athletics"]],"Houndoom":[45,10,5,12,["Athletics","Stealth"]],"Iron Boulder":[128,12,15,18,["Athletics","Survival"]],"Victini":[246,12,15,18,["Persuasion"]],"Hydreigon":[117,12,10,19,["Intimidation","Survival"]],"Eelektrik":[50,8,5,15,["Survival"]],"Sinistcha":[50,10,5,16,["Deception","Stealth","History"]],"Sandygast":[19,8,1,13,["Sleight of Hand","Survival"]],"Zangoose":[38,10,5,15,["Acrobatics","Athletics"]],"Maractus":[40,10,5,15,["Performance","Survival"]],"Clauncher":[18,6,1,14,["Survival"]],"Marill":[19,8,1,12,["Acrobatics"]],"Togedemaru":[21,10,1,13,["Investigation","Perception"]],"Slither Wing":[128,12,15,20,["Acrobatics","Stealth","History","Intimidation","Perception"]],"Omanyte":[28,8,1,15,["Survival"]],"Empoleon":[117,12,10,18,["Intimidation","Survival"]],"Swablu":[18,6,1,14,["Persuasion"]],"Mantyke":[19,6,1,16,["Acrobatics"]],"Remoraid":[17,6,1,12,["Acrobatics"]],"Kommo-o":[170,12,15,18,["Performance","Perception"]],"Horsea":[16,6,1,10,["Acrobatics"]],"Karrablast":[17,6,1,13,["Survival"]],"Scizor":[120,12,10,15,["Acrobatics","Intimidation"]],"Yamper":[16,6,1,10,["Investigation"]],"Eevee":[16,6,1,10,["Investigation","Perception"]],"Onix":[65,10,5,16,["Athletics"]],"Marshtomp":[50,8,5,14,["Survival"]],"Hoppip":[17,6,1,12,["Nature"]],"Corphish":[16,6,1,11,["Nature"]],"Porygon-Z":[112,12,10,18,["History","Insight"]],"Chikorita":[16,6,1,10,["Nature"]],"Blastoise":[122,12,10,19,["Survival"]],"Oranguru":[90,12,8,19,["Arcana","Medicine"]],"Sobble":[16,6,1,11,["Stealth","Perception"]],"Mr. Mime":[50,8,5,8,["Performance"]],"Psyduck":[18,6,1,14,["Insight"]],"Frigibax":[17,6,1,14,["Survival"]],"Seaking":[72,12,8,14,["Acrobatics"]],"Joltik":[17,6,1,12,["Survival"]],"Seismitoad":[117,12,10,19,["Survival"]],"Lilligant":[55,10,5,16,["Nature","Survival"]],"Terapagos":[173,12,15,16,["Arcana","Insight"]],"Glimmet":[16,6,1,14,["Stealth","Nature","Perception"]],"Porygon2":[81,10,8,18,["History"]],"Pupitar":[66,10,5,18,["Athletics","Survival"]],"Cubchoo":[19,8,1,13,["Persuasion"]],"Politoed":[97,12,10,14,["Athletics"]],"Torchic":[16,6,1,11,["Athletics"]],"Armaldo":[80,10,8,17,["History","Survival"]],"Hakamo-o":[50,8,5,14,["Performance","Perception"]],"Ampharos":[107,12,10,16,["Survival"]],"Moltres":[232,12,15,16,["Arcana","Intimidation","Insight"]],"Mawile":[40,8,5,14,["Deception","Intimidation"]],"Venomoth":[64,10,8,12,["Nature"]],"Dustox":[50,10,5,14,["Acrobatics"]],"Quilava":[45,8,5,12,["Athletics"]],"Sandshrew":[17,6,1,12,["Athletics"]]});
+const PMP_V23_HP = `${PREFIX}/pmp-v23-hp`;
+const PMP_V23_LEALDADE = `${PREFIX}/pmp-v23-lealdade`;
+const PMP_V23_LEALDADE_PERICIA = `${PREFIX}/pmp-v23-lealdade-pericia`;
+const PMP_V23_PROF_SAVES = `${PREFIX}/pmp-v23-prof-saves`;
+const PMP_V23_TALENTOS_CFG = `${PREFIX}/pmp-v23-talentos-config`;
+const PMP_V23_PERICIA_EXTRA = `${PREFIX}/pmp-v23-pericia-extra-`;
+const PMP_LEALDADE_LABELS = ['Desleal','Indiferente','Chateado','Neutro','Contente','Satisfeito','Leal'];
+const PMP_SKILLS_EN = Object.freeze({
+  acrobatics:'acrobacia',athletics:'atletismo',stealth:'furtividade',
+  'sleight of hand':'prestidigitacao',arcana:'arcanismo',history:'historia',
+  investigation:'investigacao',nature:'natureza',religion:'religiao',
+  'animal handling':'adestrar-animais',insight:'intuicao',medicine:'medicina',
+  perception:'percepcao',survival:'sobrevivencia',performance:'atuacao',
+  deception:'enganacao',intimidation:'intimidacao',persuasion:'persuasao',
+  // Minccino aparece como 'Persuaion' no JSON original; conservar a compatibilidade.
+  persuaion:'persuasao'
+});
+// V25: níveis mínimos oficiais (MIN LVL FD) do PokédexPMP, por espécie.
+// Nunca rebaixa o nível ao escolher outra espécie ou ao evoluir.
+function nivelMinimoEspeciePokemonPmp(nome) {
+ const dados=PMP_DADOS_VIDA[String(nome||'').trim()];
+ return Array.isArray(dados) ? Math.min(100,Math.max(1,Math.trunc(Number(dados[2])||1))) : 1;
+}
+function nivelMinimoPokemonPmp(token) {
+ return nivelMinimoEspeciePokemonPmp(token?.metadata?.[META_POKEMON_ESPECIE]);
+}
+function nivelPokemonPmp(token) {
+ const bruto=Number(token?.metadata?.[`${PREFIX}/pokemon-level`]);
+ const nivel=Number.isFinite(bruto) ? Math.min(100,Math.max(1,Math.trunc(bruto))) : 1;
+ return Math.max(nivel,nivelMinimoPokemonPmp(token));
+}
+function dadoVidaPokemonPmp(token) {
+ const nome=String(token?.metadata?.[META_POKEMON_ESPECIE]||'').trim();
+ return PMP_DADOS_VIDA[nome] || null;
+}
+function lealdadePokemonPmp(token) {
+ const val=Number(token?.metadata?.[PMP_V23_LEALDADE]??0);
+ return Number.isFinite(val)? Math.min(3,Math.max(-3,Math.trunc(val))):0;
+}
+function bonusSalvaguardaLealdadePmp(token) {
+ const l=lealdadePokemonPmp(token);return l>0?1:l<0?-1:0;
+}
+function bonusHpLealdadePmp(token) {
+ const l=lealdadePokemonPmp(token),n=nivelPokemonPmp(token);
+ return l>=3?n:l>=2?Math.ceil(n/2):0;
+}
+function talentosPokemonV23(token) {
+ const v=token?.metadata?.[META_POKEMON_TALENTOS_CATALOGO];
+ return Array.isArray(v)?v.map(x=>String(x||'')):[];
+}
+function configTalentosPokemonV23(token) {
+ const cfg=token?.metadata?.[PMP_V23_TALENTOS_CFG];
+ return cfg&&typeof cfg==='object'&&!Array.isArray(cfg)?cfg:{};
+}
+function bonusAtributosTalentosPmp(token) {
+ const nomes=new Set(talentosPokemonV23(token));
+ const cfg=configTalentosPokemonV23(token);
+ const b={for:0,des:0,con:0,int:0,sab:0,car:0};
+ const adicionar=(nome,atr,n=1)=>{if(nomes.has(nome))b[atr]+=n;};
+ adicionar('Musculoso','for');adicionar('Resistente','con');adicionar('Acrobata','des');
+ adicionar('Ator','car');adicionar('Dedos RÁpidos','des');
+ adicionar('Perceptivo','sab');adicionar('Sorrateiro','des');adicionar('Mente Afiada','int');
+ adicionar('Atleta (FOR)','for');adicionar('Atleta (DES)','des');
+ for(const atr of ['FOR','DES','CON','INT','SAB','CAR']) adicionar(`Resiliente (${atr})`,atr.toLowerCase());
+ if(nomes.has('Observador')&&['int','sab'].includes(cfg.observador))b[cfg.observador]+=1;
+ return b;
+}
+function bonusCaTalentosPmp(token) {
+ return talentosPokemonV23(token).includes('Aumento de CA')?1:0;
+}
+function bonusRobustoPmp(token) {
+ return talentosPokemonV23(token).includes('Robusto')?2*nivelPokemonPmp(token):0;
+}
+function proficienciaPorNivelPokemonPmp(token) {
+ const n=nivelPokemonPmp(token);
+ return n>=17?6:n>=13?5:n>=9?4:n>=5?3:2;
+}
+function proficienteSalvaguardaPmp(token,atr) {
+ const nomes=talentosPokemonV23(token);
+ const marcados=token?.metadata?.[PMP_V23_PROF_SAVES];
+ return nomes.includes(`Resiliente (${String(atr).toUpperCase()})`) || Boolean(marcados&&marcados[atr]===true);
+}
+function salvarValorPmp(valor) {return Number.isFinite(Number(valor))?Math.trunc(Number(valor)):0;}
+function totalSalvaguardaPokemonPmp(token,atr) {
+ const val=statusTotalDoToken(token,atr);
+ return modificadorPorStatus(val)+bonusSalvaguardaLealdadePmp(token)+
+   (proficienteSalvaguardaPmp(token,atr)?proficienciaPorNivelPokemonPmp(token):0);
+}
+// Perícias da espécie vêm diretamente de Skill nos 1.026 JSONs do PokédexPMP.
+// O mesmo cálculo é usado pela interface, pelas rolagens e pela persistência.
+const PMP_PERICIAS_POR_TALENTO = Object.freeze({
+ atletismo:'Musculoso',acrobacia:'Acrobata',percepcao:'Perceptivo',
+ furtividade:'Sorrateiro',prestidigitacao:'Dedos RÁpidos'
+});
+function normalizarNomePericiaCatalogoPmp(valor) {
+ return String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+   .trim().toLowerCase().replace(/\s+/g,' ');
+}
+function periciasNaturaisPokemonPmp(token) {
+ const lista=dadoVidaPokemonPmp(token)?.[4];
+ if(!Array.isArray(lista))return new Set();
+ return new Set(lista.map(nome=>PMP_SKILLS_EN[normalizarNomePericiaCatalogoPmp(nome)]).filter(Boolean));
+}
+function fontesProficienciaPericiaPokemonPmp(token,id) {
+ const naturais=periciasNaturaisPokemonPmp(token);
+ const nativa=naturais.has(id);
+ const nomes=new Set(talentosPokemonV23(token));
+ const talento=PMP_PERICIAS_POR_TALENTO[id]||'';
+ const talentoDireto=!!talento&&nomes.has(talento);
+ const escolhasPerito=configTalentosPokemonV23(token).perito;
+ const perito=nomes.has('Perito')&&Array.isArray(escolhasPerito)&&escolhasPerito.includes(id);
+ const nivelLealdade=lealdadePokemonPmp(token);
+ const lealdade=nivelLealdade>=2&&token?.metadata?.[PMP_V23_LEALDADE_PERICIA]===id;
+ const proficiente=nativa||talentoDireto||perito||lealdade;
+ // Talentos de perícia tornam especialista quem já era proficiente nela.
+ // A Lealdade +3 especializa a perícia escolhida; outras fontes não acumulam PB.
+ const especialista=(talentoDireto&&(nativa||perito||lealdade))||(lealdade&&nivelLealdade>=3);
+ return {nativa,talentoDireto,perito,lealdade,proficiente,especialista,
+   multiplicador:especialista?2:proficiente?1:0};
+}
+function bonusPericiaTalentosPokemonPmp(token,id) {
+ const fonte=fontesProficienciaPericiaPokemonPmp(token,id);
+ return fonte.talentoDireto||fonte.perito?1:0;
+}
+function proficienciaPericiaPokemonPmp(token,id) {
+ return fontesProficienciaPericiaPokemonPmp(token,id).multiplicador;
+}
+function valorPericiaAutoPokemonPmp(token,id,atr){
+ const a=atributoIdDaPericia(atr);
+ const base=modificadorPorStatus(statusTotalDoToken(token,a));
+ return base+proficienciaPericiaPokemonPmp(token,id)*proficienciaPorNivelPokemonPmp(token);
+}
+function valorPericiaPokemonV23(token,id,atr) {
+ const extra=token?.metadata?.[`${PMP_V23_PERICIA_EXTRA}${id}`];
+ const auto=valorPericiaAutoPokemonPmp(token,id,atr);
+ if(extra!==null&&extra!==undefined&&Number.isFinite(Number(extra)))return formatarBonus(auto+Number(extra));
+ // Fichas anteriores: manter acréscimo manual (sem recalcular como bônus de talento).
+ const legado=token?.metadata?.[`${PREFIX}/pokemon-pericia-${id}`];
+ if(legado!==null&&legado!==undefined&&String(legado).trim()!==''&&Number.isFinite(Number(legado))){
+  const modAnterior=modificadorPorStatus(statusBaseDoToken(token,atributoIdDaPericia(atr)));
+  return formatarBonus(Number(legado)-modAnterior+auto);
+ }
+ return formatarBonus(auto);
+}
+function rolarFaceHpPokemonPmp(faces){
+ const tamanho=Math.max(2,Math.min(100,Math.trunc(Number(faces)||6)));
+ if(typeof crypto!=='undefined'&&typeof crypto.getRandomValues==='function'){
+  const valor=new Uint32Array(1);const limite=Math.floor(4294967296/tamanho)*tamanho;
+  do{crypto.getRandomValues(valor);}while(valor[0]>=limite);
+  return valor[0]%tamanho+1;
+ }
+ return Math.floor(Math.random()*tamanho)+1;
+}
+function calculaHpPokemonPmp(token,criarDados=false) {
+ const dados=dadoVidaPokemonPmp(token);if(!dados)return null;
+ const [base,faces,minimo,conEspecie]=dados;
+ const lvl=nivelPokemonPmp(token);
+ const ano=Math.max(1,Math.trunc(Number(minimo)||1));
+ const atual=token?.metadata?.[PMP_V23_HP];
+ const mesmo=atual&&atual.especie===token?.metadata?.[META_POKEMON_ESPECIE]&&atual.min===ano&&atual.faces===faces;
+ const rolls=mesmo&&Array.isArray(atual.rolagens)?[...atual.rolagens]:[];
+ const qtd=Math.max(0,lvl-ano);
+ while(criarDados&&rolls.length<qtd)rolls.push(rolarFaceHpPokemonPmp(faces));
+ const conMod=modificadorPorStatus(statusBaseDoToken(token,'con')+(bonusAtributosTalentosPmp(token).con||0)+bonusStatusMegaDoToken(token,'con'));
+ const originalMod=modificadorPorStatus(conEspecie);
+ const nivelCon= lvl < ano ? ano : lvl;
+ const conRetro=(conMod-originalMod)*ano;
+ const ganhoDados=rolls.slice(0,qtd).reduce((s,r)=>s+(Number(r)||0),0);
+ const ganhoCon=Math.max(0,qtd)*conMod;
+ const bonusRobusto=bonusRobustoPmp(token);
+ const bonusLealdade=bonusHpLealdadePmp(token);
+ const hp=Math.max(1,Math.trunc(base+conRetro+ganhoDados+ganhoCon+bonusRobusto+bonusLealdade));
+ return {hp,base,faces,minimo:ano,nivel:lvl,rolagens:rolls,faltando:Math.max(0,qtd-rolls.length),
+  conRetro,ganhoDados,ganhoCon,bonusRobusto,bonusLealdade,
+  avisoNivel: lvl<ano?`Os PV do catálogo são definidos no nível mínimo ${ano}; não existem dados oficiais para reconstruir níveis anteriores.`:''};
+}
+function atualizarDerivadosPokemonPmp(metadata,criarDados=true) {
+ if(!metadata||typeof metadata!=='object')return null;
+ const token={metadata};
+ // Corrige fichas antigas abaixo do nível mínimo antes de atualizar HP e salvaguardas.
+ if(dadoVidaPokemonPmp(token)) metadata[`${PREFIX}/pokemon-level`]=nivelPokemonPmp(token);
+ const info=calculaHpPokemonPmp(token,criarDados);
+ if(info){
+  const antigoMax=Number(metadata[`${PREFIX}/hpMax`]);
+  const antigoAtual=Number(metadata[`${PREFIX}/hpAtual`]);
+  // Preservar os PV perdidos durante mudanças de nível/CON/Lealdade.
+  const perdido=Number.isFinite(antigoMax)&&Number.isFinite(antigoAtual)?Math.max(0,antigoMax-antigoAtual):0;
+  metadata[PMP_V23_HP]={especie:metadata[META_POKEMON_ESPECIE],faces:info.faces,min:info.minimo,rolagens:info.rolagens};
+  metadata[`${PREFIX}/hpMax`]=info.hp;
+  metadata[`${PREFIX}/hpAtual`]=Math.max(0,Math.min(info.hp,info.hp-perdido));
+ }
+ for(const a of ['for','des','con','int','sab','car']) {
+  const total= statusBaseDoToken(token,a)+ (bonusAtributosTalentosPmp(token)[a]||0);
+  metadata[`${PREFIX}/mod-${a}`]=formatarBonus(modificadorPorStatus(total));
+  metadata[`${PREFIX}/save-${a}`]=formatarBonus(totalSalvaguardaPokemonPmp(token,a));
+ }
+ return info;
+}
+async function sincronizarDerivadosPokemonPmp(token,repintar=true) {
+ if(!token?.id||token.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon')return null;
+ if(!(await OBR.scene.isReady()))return null;
+ const atual=await pegarTokenAtualizado(token.id);if(!atual||atual.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon')return null;
+ await OBR.scene.items.updateItems([token.id],items=>{
+  for(const item of items)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')atualizarDerivadosPokemonPmp(item.metadata,true);
+ });
+ const salvo=await pegarTokenAtualizado(token.id);if(!salvo)return null;
+ token.metadata={...token.metadata,...salvo.metadata};
+ if(repintar){
+  const ca=Number(salvo.metadata?.[`${PREFIX}/ca`]||10)+bonusCaTalentosPmp(salvo)+bonusCaMegaDoToken(salvo)+normalizarEstagioBuff(salvo.metadata?.[`${PREFIX}/buff-evas`]||0,'evas');
+  try{await criarStatusNoToken(salvo,salvo.metadata[`${PREFIX}/hpAtual`],salvo.metadata[`${PREFIX}/hpMax`],ca);}catch(err){console.warn('HUD após recálculo:',err);}
+ }
+ return salvo;
+}
 function statusTotalDoToken(token, atributo) {
-  return statusBaseDoToken(token, atributo) + bonusStatusMegaDoToken(token, atributo);
+  return statusBaseDoToken(token, atributo)+ (bonusAtributosTalentosPmp(token)[atributo]||0)+bonusStatusMegaDoToken(token, atributo);
 }
 
 async function salvarDistribuicaoMega(token, distribuicao) {
@@ -931,6 +1147,25 @@ const ESTILO_FICHA = `<style> :root { --pm-bg: #f3f7fb; --pm-panel: #ffffff; --p
   opacity:1 !important;
 }
 
+
+/* V23 - Lealdade e HP automático */
+#app .pmpVidaAuto{margin:9px 0;padding:10px;border:1px solid #d6a9a9;border-radius:11px;background:#fffafa;display:grid;gap:7px;}
+#app .pmpVidaCabecalho{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:900;}
+#app .pmpVidaDados{display:flex;gap:6px;flex-wrap:wrap;font-size:10px;line-height:1.45;}
+#app .pmpVidaDado{border:1px solid #dfb6b6;border-radius:8px;padding:4px 7px;background:#fff;font-weight:850;}
+#app .pmpVidaNota{font-size:10px!important;line-height:1.4!important;font-weight:600!important;margin:0!important;}
+#app .pmpFidelidadePainel{margin:8px 0;padding:9px;border:1px solid #d6a9a9;border-radius:11px;background:#fffafa;display:grid;gap:6px;}
+#app .pmpFidelidadeBotoes{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+#app .pmpFidelidadeBotoes button{min-height:34px!important;padding:6px 11px!important;flex:0 0 auto;}
+#app .pmpFidelidadeBotoes strong{font-size:12px;flex:1;}
+#app .pmpFidelidadePainel select{min-height:34px!important;max-width:100%;font-size:11px;}
+#app .pmpSaveProficiencia{display:flex;justify-content:center;align-items:center;gap:3px;font-size:9px;line-height:1.2;margin:2px 0 0;cursor:pointer;}
+#app .pmpSaveProficiencia input{width:13px!important;min-height:13px!important;height:13px!important;padding:0!important;accent-color:#189cde;}
+#app .pmpTalEscolhas{display:grid;gap:4px;margin-top:6px;font-size:10px;}
+#app .pmpTalEscolhas select{min-height:30px!important;width:100%!important;font-size:10px;}
+#app.temaEscuroFicha :is(.pmpVidaAuto,.pmpFidelidadePainel,.pmpVidaDado,.pmpTalEscolhas){background:#081a2c!important;color:#f0fbff!important;border-color:#16aeea!important;}
+#app.temaEscuroFicha :is(.pmpVidaDados,.pmpVidaCabecalho,.pmpVidaNota,.pmpFidelidadePainel strong,.pmpSaveProficiencia){color:#f0fbff!important;-webkit-text-fill-color:#f0fbff!important;}
+#app.temaEscuroFicha .pmpFidelidadePainel select,#app.temaEscuroFicha .pmpTalEscolhas select{background:#0a2846!important;color:#fff!important;border:1px solid #18baff!important;}
 </style>`;
 
 // Preferência visual do participante, separada dos metadados dos tokens.
@@ -2341,7 +2576,7 @@ function bonusAutomaticoPericiaTreinador(token, atributo) {
 }
 function bonusAutomaticoPericiaPokemon(token, atributo) {
   const id = atributoIdDaPericia(atributo);
-  return formatarBonus(id ? modificadorPorStatus(statusBaseDoToken(token, id)) : 0);
+  return formatarBonus(id ? modificadorPorStatus(statusTotalDoToken(token, id)) : 0);
 }
 function valorPericiaComPadrao(valorSalvo, valorAutomatico) {
   const texto = String(valorSalvo ?? "").trim();
@@ -3889,6 +4124,7 @@ return `
               "
             >
             ${bonusHtml}
+            ${tipo === "save" ? `<label class="pmpSaveProficiencia" title="Proficiente nesta salvaguarda?"><input type="checkbox" data-no-autosave="1" data-pmp-save-prof="${atributo}"><span>Prof.</span></label>` : ""}
             ${botao}
           </div>
         `;
@@ -4264,6 +4500,7 @@ salvamentoMovimentoPendente = salvamentoMovimentoPendente .catch(() => {}) .then
 return salvamentoMovimentoPendente; }
 function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMega = {} ) {
   const bonusVelocidade = bonusMovimentoPorVelocidade(estagioVelocidade);
+  const bonusMobilidade = talentosPokemonV23(token).includes("Mobilidade") ? 3 : 0;
   const movimentoReduzidoPorSonolento = pokemonEstaSonolento(token);
   const atualizarMeta = (campo, meta, chave) => {
     if (!meta) return;
@@ -4272,6 +4509,7 @@ function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMe
     const bonusMega = (Number(movimentosMega?.[chave]) || 0) * MEGA_PASSO_MOVIMENTO;
     const partes = [`Base ${formatarDecimal(base)}`];
     if (bonusMega) partes.push(`Mega +${formatarDecimal(bonusMega)}`);
+    if (chave==="movimento-caminhada" && bonusMobilidade) partes.push("Mobilidade +3 m");
     if (bonusVelocidade) partes.push(`VEL ${bonusVelocidade > 0 ? "+" : ""}${formatarDecimal(bonusVelocidade)}`);
     if (movimentoReduzidoPorSonolento) partes.push("SONOLENTO ÷2");
     meta.textContent = partes.join(" · ");
@@ -4285,7 +4523,7 @@ function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMe
     const base = normalizarMovimentoBase(campo.dataset.base);
     if (base === null) { campo.value = ""; atualizarMeta(campo, meta, chave); return; }
     const bonusMega = (Number(movimentosMega?.[chave]) || 0) * MEGA_PASSO_MOVIMENTO;
-    const totalNormal = movimentoComVelocidade(base + bonusMega, estagioVelocidade);
+    const totalNormal = movimentoComVelocidade(base + bonusMega + (chave==="movimento-caminhada" ? bonusMobilidade : 0), estagioVelocidade);
     const totalExibido = movimentoReduzidoPorSonolento ? Math.max(0, totalNormal / 2) : totalNormal;
     campo.value = formatarDecimal(totalExibido);
     atualizarMeta(campo, meta, chave);
@@ -8975,83 +9213,75 @@ function ativarCabecalhoPokemon(token) {
   }
   ativarMenuPokemon(token);
 }
-function criarPericiasPokemon(valores) { const pericias = PERICIAS.flatMap( (grupo) => grupo.pericias.map( (pericia) => ({ ...pericia, atributo: grupo.atributo }) ) );
-return `
-      <div
-        class="pokemonPericiasCompactas"
-        style="
-          display:grid;
-          grid-template-columns:repeat(2,minmax(0,1fr));
-          gap:6px;
-          width:100%;
-        "
-      >
-        ${pericias.map(
-            (pericia) => `
-<div
-title="${esc(pericia.nome)}"
-style="
-min-width:0;
-display:grid;
-grid-template-columns:minmax(0,1fr) 42px 30px;
-align-items:center;
-gap:4px;
-padding:5px 6px;
-border:1px solid #e2bcbc;
-border-radius:8px;
-background:#fbfdff;
-" > <div style="
-min-width:0;
-overflow:hidden;
-"> <div style="
-min-width:0;
-overflow:hidden;
-white-space:nowrap;
-text-overflow:ellipsis;
-font-size:10px;
-line-height:1.05;
-font-weight:900;
-color:#33475f;
-"> ${pericia.nome} </div> <div style="
-margin-top:2px;
-font-size:7px;
-line-height:1;
-font-weight:900;
-color:#8798ad;
-"> ${pericia.atributo} </div> </div> <input
-id="pokemon-pericia-${pericia.id}"
-type="text"
-value="${esc(valores[pericia.id])}"
-placeholder="+0"
-style="
-width:42px;
-height:29px;
-min-height:29px !important;
-box-sizing:border-box;
-padding:2px 3px !important;
-text-align:center;
-font-size:10px;
-font-weight:900;
-" > <button
-type="button"
-class="rolarPericiaPokemon"
-data-pericia="${pericia.id}"
-data-nome="${esc(pericia.nome)}"
-title="Rolar ${esc(pericia.nome)}"
-style="
-width:30px;
-min-width:30px;
-height:29px;
-min-height:29px !important;
-padding:1px !important;
-box-sizing:border-box;
-font-size:12px;
-cursor:pointer;
-" > 🎲 </button> </div>
-`
-        ).join("")}
-      </div>
-    `;
+function criarPericiasPokemon(valores,token=null) {
+ const pericias=PERICIAS.flatMap(grupo=>grupo.pericias.map(pericia=>({...pericia,atributo:grupo.atributo})));
+ const pb=token?proficienciaPorNivelPokemonPmp(token):0;
+ return `
+ <style>
+ .pmpSkillsTitulo{font-size:10px;font-weight:800;color:#596c84;margin:5px 0 10px;line-height:1.5;}
+ .pmpSkillsTitulo strong{color:#126a98;}
+ .pmpSkillCartao{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 43px 30px;align-items:center;gap:4px;padding:6px;border:1px solid #cbd9e8;border-radius:9px;background:#fbfdff;}
+ .pmpSkillCartao.nativa{border-color:#0f9bc6;background:#eefdff;}
+ .pmpSkillCartao.especialista{border-color:#9873d8;}
+ .pmpSkillRotulo{min-width:0;overflow:hidden;}
+ .pmpSkillNome{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;line-height:1.2;font-weight:900;color:#263b56;}
+ .pmpSkillMeta{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px;align-items:center;font-size:8px;font-weight:900;}
+ .pmpSkillAtributo{color:#637c92;}
+ .pmpSkillSelo{border:1px solid #73c5d9;color:#075e7b;background:#ddf8ff;border-radius:4px;padding:1px 3px;font-size:7px;}
+ .pmpSkillSelo.exp{border-color:#a18ae4;color:#5941a0;background:#f3eeff;}
+ .pmpSkillTotal{width:43px;min-width:0;height:30px;min-height:30px!important;box-sizing:border-box;padding:2px!important;text-align:center;font-size:10px;font-weight:900;}
+ .pmpSkillRolar{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important;padding:1px!important;box-sizing:border-box;font-size:12px!important;cursor:pointer;}
+ #app.temaEscuroFicha .pmpSkillsTitulo{color:#c6e9ff!important;}
+ #app.temaEscuroFicha .pmpSkillsTitulo strong{color:#5ad8ff!important;}
+ #app.temaEscuroFicha .pmpSkillCartao,#app.temaEscuroFicha .pmpSkillCartao.nativa{background:#0b2037!important;color:#effbff!important;border-color:#158fce!important;}
+ #app.temaEscuroFicha .pmpSkillCartao.especialista{border-color:#ad8aff!important;}
+ #app.temaEscuroFicha .pmpSkillNome,#app.temaEscuroFicha .pmpSkillAtributo{color:#f0faff!important;-webkit-text-fill-color:#f0faff!important;}
+ #app.temaEscuroFicha .pmpSkillSelo{color:#c8efff!important;background:#163950!important;border-color:#20b7f1!important;-webkit-text-fill-color:#c8efff!important;}
+ #app.temaEscuroFicha .pmpSkillSelo.exp{color:#f0ddff!important;background:#38244d!important;border-color:#ad8aff!important;-webkit-text-fill-color:#f0ddff!important;}
+ </style>
+ <div class="pmpSkillsTitulo">Perícias calculadas pelo <strong>atributo + proficiência</strong> (PB +${pb}).
+ Os valores extras digitados são preservados. <strong>NAT</strong> = natural da espécie;
+ <strong>PROF</strong> = treinada; <strong>ESP</strong> = especializada (+2×PB).</div>
+ <div class="pokemonPericiasCompactas" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%;">
+ ${pericias.map(pericia=>{
+   const fontes=token?fontesProficienciaPericiaPokemonPmp(token,pericia.id):{nativa:false,proficiente:false,especialista:false};
+   const origem=[fontes.nativa?'Espécie':'',fontes.talentoDireto?'Talento':'',fontes.perito?'Perito':'',fontes.lealdade?'Lealdade':''].filter(Boolean);
+   const legenda=[pericia.nome,origem.length?'Fonte: '+origem.join(', '):'Sem proficiência',fontes.especialista?'Especialização (+2×PB)':fontes.proficiente?'Proficiência (+PB)':'Só modificador do atributo'].join(' • ');
+   return `<div class="pmpSkillCartao ${fontes.nativa?'nativa':''} ${fontes.especialista?'especialista':''}" title="${esc(legenda)}">
+    <div class="pmpSkillRotulo"><div class="pmpSkillNome">${esc(pericia.nome)}</div>
+     <div class="pmpSkillMeta"><span class="pmpSkillAtributo">${pericia.atributo}</span>
+     ${fontes.nativa?'<span class="pmpSkillSelo">NAT</span>':''}
+     ${fontes.especialista?'<span class="pmpSkillSelo exp">ESP</span>':fontes.proficiente?'<span class="pmpSkillSelo">PROF</span>':''}
+     </div></div>
+    <input id="pokemon-pericia-${pericia.id}" class="pmpSkillTotal" type="text" value="${esc(valores[pericia.id])}" data-valor-renderizado="${esc(valores[pericia.id])}" placeholder="+0" title="Valor total (inclui modificador, proficiência e ajustes manuais)">
+    <button type="button" class="rolarPericiaPokemon pmpSkillRolar" data-pericia="${pericia.id}" data-nome="${esc(pericia.nome)}" title="Rolar ${esc(pericia.nome)}">🎲</button>
+   </div>`;
+ }).join('')}
+ </div>`;
+}
+// Atualização incremental: não recria a ficha nem perde uma edição manual em andamento.
+function atualizarPericiasPokemonVisiveisPmp(token) {
+ const painel=document.querySelector('.pokemonPericiasCompactas');
+ if(!painel)return;
+ for(const grupo of PERICIAS)for(const pericia of grupo.pericias){
+  const campo=document.getElementById(`pokemon-pericia-${pericia.id}`);
+  const cartao=campo?.closest('.pmpSkillCartao');
+  if(!campo||!cartao)continue;
+  const fontes=fontesProficienciaPericiaPokemonPmp(token,pericia.id);
+  cartao.classList.toggle('nativa',fontes.nativa);
+  cartao.classList.toggle('especialista',fontes.especialista);
+  const origem=[fontes.nativa?'Espécie':'',fontes.talentoDireto?'Talento':'',fontes.perito?'Perito':'',fontes.lealdade?'Lealdade':''].filter(Boolean);
+  cartao.title=`${pericia.nome} • ${origem.length?'Fonte: '+origem.join(', '):'Sem proficiência'} • ${fontes.especialista?'Especialização (+2×PB)':fontes.proficiente?'Proficiência (+PB)':'Só atributo'}`;
+  const marcas=cartao.querySelector('.pmpSkillMeta');
+  if(marcas){
+   marcas.innerHTML=`<span class="pmpSkillAtributo">${grupo.atributo}</span>`+
+     (fontes.nativa?'<span class="pmpSkillSelo">NAT</span>':'')+
+     (fontes.especialista?'<span class="pmpSkillSelo exp">ESP</span>':fontes.proficiente?'<span class="pmpSkillSelo">PROF</span>':'');
+  }
+  const esperado=valorPericiaPokemonV23(token,pericia.id,grupo.atributo);
+  if(campo.value===campo.dataset.valorRenderizado)campo.value=esperado;
+  campo.dataset.valorRenderizado=esperado;
+ }
 }
 function ativarRolagensPericiasPokemon() { document .querySelectorAll( ".rolarPericiaPokemon" ) .forEach( (botao) => { botao.addEventListener( "click", async () => { const pericia = botao.dataset.pericia; const nome = botao.dataset.nome || pericia; const campo = document.querySelector(
 `#pokemon-pericia-${pericia}`
@@ -9534,22 +9764,78 @@ function ativarSeletorHabilidadePokemonPmp(token) {
   atualizarNome();
 }
 
+
+function ativarLealdadeHpPokemonPmp(token) {
+ const menos=document.getElementById('pmpFidelidadeMenos');
+ const mais=document.getElementById('pmpFidelidadeMais');
+ const skill=document.getElementById('pmpFidelidadePericia');
+ const aviso=document.getElementById('pmpFidelidadeAviso');
+ let salvando=false;
+ async function salvar(nivel=lealdadePokemonPmp(token),pericia=null){
+   if(salvando)return;salvando=true;
+   try{
+    const atual=await pegarTokenAtualizado(token.id);if(!atual)return;
+    await OBR.scene.items.updateItems([token.id],items=>{
+      for(const it of items)if(it.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
+        it.metadata[PMP_V23_LEALDADE]=nivel;
+        if(pericia!==null)it.metadata[PMP_V23_LEALDADE_PERICIA]=pericia;
+        atualizarDerivadosPokemonPmp(it.metadata,true);
+      }
+    });
+    const novo=await pegarTokenAtualizado(token.id);
+    if(novo){Object.assign(token.metadata,novo.metadata);await sincronizarDerivadosPokemonPmp(token,true);mostrarFichaPokemon(token);}
+   }catch(err){if(aviso)aviso.textContent=err?.message||'Erro ao salvar Lealdade.';}
+   finally{salvando=false;}
+ }
+ menos?.addEventListener('click',()=>salvar(Math.max(-3,lealdadePokemonPmp(token)-1)));
+ mais?.addEventListener('click',()=>salvar(Math.min(3,lealdadePokemonPmp(token)+1)));
+ skill?.addEventListener('change',()=>salvar(lealdadePokemonPmp(token),skill.value));
+ document.getElementById('pmpRecalcularHp')?.addEventListener('click',async()=>{
+   const botao=document.getElementById('pmpRecalcularHp');if(!botao||botao.disabled)return;
+   botao.disabled=true;
+   try{const atualizado=await sincronizarDerivadosPokemonPmp(token,true);
+    if(atualizado)mostrarFichaPokemon(atualizado);
+   }catch(err){console.error('Recalcular Pokémon:',err);}finally{if(botao.isConnected)botao.disabled=false;}
+ });
+}
+function ativarProficienciasSalvaguardaPokemonPmp(token) {
+ for(const input of document.querySelectorAll('[data-pmp-save-prof]')){
+  const a=input.dataset.pmpSaveProf;
+  const porTalento=talentosPokemonV23(token).includes(`Resiliente (${a.toUpperCase()})`);
+  input.checked=proficienteSalvaguardaPmp(token,a);
+  input.disabled=porTalento;
+  input.title=porTalento?'Proficiência concedida pelo talento Resiliente':'Proficiência de salvaguarda';
+  input.addEventListener('change',async()=>{
+   const atual=await pegarTokenAtualizado(token.id);if(!atual)return;
+   const marks={...(atual.metadata[PMP_V23_PROF_SAVES]||{})};marks[a]=input.checked;
+   await OBR.scene.items.updateItems([token.id],items=>{
+     for(const it of items)if(it.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
+       it.metadata[PMP_V23_PROF_SAVES]=marks;
+       atualizarDerivadosPokemonPmp(it.metadata,true);
+     }
+   });
+   const salvo=await pegarTokenAtualizado(token.id);
+   if(salvo){Object.assign(token.metadata,salvo.metadata);mostrarFichaPokemon(salvo);}
+  });
+ }
+}
 function mostrarFichaPokemon(token) { const app = document.querySelector("#app");
 const megaAtivaStatus = megaAtivaNoToken(token);
 const megaDistribuicaoStatus = distribuicaoMegaDoToken(token);
+const hpAutoMostrado=calculaHpPokemonPmp(token,false);
 const hpAtual = token.metadata[
 `${PREFIX}/hpAtual`
 ] ?? 100;
 const hpMax = token.metadata[
 `${PREFIX}/hpMax`
-] ?? 100;
+] ?? hpAutoMostrado?.hp ?? 100;
 const nivelPokemonSalvo = token.metadata[
 `${PREFIX}/pokemon-level`
 ];
-const nivelPokemon = nivelPokemonSalvo === undefined || nivelPokemonSalvo === null ? "" : String(nivelPokemonSalvo);
-const caBase = Number( token.metadata[
-`${PREFIX}/ca`
-] ?? 10 ) || 0;
+const nivelMinimoEspecieAtual = nivelMinimoPokemonPmp(token);
+const nivelPokemon = dadoVidaPokemonPmp(token) ? String(nivelPokemonPmp(token))
+  : (nivelPokemonSalvo === undefined || nivelPokemonSalvo === null ? "" : String(nivelPokemonSalvo));
+const caBase = (Number(token.metadata[`${PREFIX}/ca`] ?? 10) || 0)+bonusCaTalentosPmp(token);
 const estagioEvasao = normalizarEstagioBuff( token.metadata[
 `${PREFIX}/buff-evas`
 ] ?? 0, "evas" );
@@ -9585,7 +9871,7 @@ ATRIBUTOS.forEach((atributo) => {
   const statusTotal = statusTotalDoToken(token, atributo);
   statusAtributos[atributo] = statusTotal;
   modificadores[atributo] = formatarBonus(modificadorPorStatus(statusTotal));
-  salvaguardas[atributo] = token.metadata[`${PREFIX}/save-${atributo}`] ?? "";
+  salvaguardas[atributo] = formatarBonus(totalSalvaguardaPokemonPmp(token,atributo));
 });
 const iniciativaAlerta = token.metadata[
 `${PREFIX}/iniciativa-alerta`
@@ -9631,6 +9917,7 @@ app.innerHTML = `
             <input
               id="hpMax"
               type="number"
+              ${hpAutoMostrado?'readonly title="HP máximo calculado automaticamente"':''}
               value="${hpMax}"
             >
           </div>
@@ -9657,13 +9944,42 @@ app.innerHTML = `
             <input
               id="nivelPokemon"
               type="number"
-              min="1"
+              min="${nivelMinimoEspecieAtual}"
               step="1"
               value="${esc(nivelPokemon)}"
               placeholder="-"
-              title="Level do Pokémon"
+              title="Nível mínimo da espécie: ${nivelMinimoEspecieAtual}. O nível não diminui automaticamente ao evoluir."
             >
           </div>
+        </div>
+        <div class="pmpFidelidadePainel">
+          <div class="pmpVidaCabecalho"><span>🤝 Fidelidade (Lealdade)</span><span>Salvaguardas ${formatarBonus(bonusSalvaguardaLealdadePmp(token))}</span></div>
+          <div class="pmpFidelidadeBotoes">
+            <button type="button" id="pmpFidelidadeMenos" aria-label="Diminuir Lealdade" ${lealdadePokemonPmp(token)<=-3?'disabled':''}>−</button>
+            <strong id="pmpFidelidadeValor">${formatarBonus(lealdadePokemonPmp(token))} · ${PMP_LEALDADE_LABELS[lealdadePokemonPmp(token)+3]}</strong>
+            <button type="button" id="pmpFidelidadeMais" aria-label="Aumentar Lealdade" ${lealdadePokemonPmp(token)>=3?'disabled':''}>+</button>
+          </div>
+          <small class="pmpVidaNota">+2: +metade do nível em HP · +3: +nível inteiro em HP. Lealdade positiva: +1 em salvaguardas; negativa: −1.</small>
+          <label for="pmpFidelidadePericia">Perícia beneficiada pela Lealdade (+2/+3)</label>
+          <select id="pmpFidelidadePericia" data-no-autosave="1" ${lealdadePokemonPmp(token)>=2?'':'disabled'}>
+            <option value="">Escolher perícia</option>
+            ${PERICIAS.flatMap(g=>g.pericias).map(p=>`<option value="${p.id}" ${token.metadata?.[PMP_V23_LEALDADE_PERICIA]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}
+          </select>
+          <div id="pmpFidelidadeAviso" aria-live="polite" style="font-size:10px;min-height:10px"></div>
+        </div>
+        <div class="pmpVidaAuto">
+          <div class="pmpVidaCabecalho"><span>🎲 Dados de HP</span><span>HP Máximo automático</span></div>
+          ${hpAutoMostrado ? `<div class="pmpVidaDados">
+            <span class="pmpVidaDado">Dado de Vida: d${hpAutoMostrado.faces}</span>
+            <span class="pmpVidaDado">Base: ${hpAutoMostrado.base} HP no nível ${hpAutoMostrado.minimo}</span>
+            <span class="pmpVidaDado">CON retroativa: ${formatarBonus(hpAutoMostrado.conRetro)}</span>
+            <span class="pmpVidaDado">Níveis extras: ${formatarBonus(hpAutoMostrado.ganhoDados+hpAutoMostrado.ganhoCon)}</span>
+            <span class="pmpVidaDado">Robusto: ${formatarBonus(hpAutoMostrado.bonusRobusto)}</span>
+            <span class="pmpVidaDado">Lealdade: ${formatarBonus(hpAutoMostrado.bonusLealdade)}</span>
+          </div><details><summary>Ver dados já rolados (${hpAutoMostrado.rolagens.length})</summary><small class="pmpVidaNota">${esc(hpAutoMostrado.rolagens.map((v,i)=>`Nv. ${hpAutoMostrado.minimo+i+1}: d${hpAutoMostrado.faces} → ${v}`).join(' · ')||'Nenhum nível adicional rolado.')}</small></details>
+          ${hpAutoMostrado.avisoNivel?`<small class="pmpVidaNota">${esc(hpAutoMostrado.avisoNivel)}</small>`:''}` : '<small class="pmpVidaNota">Escolha uma Espécie para ativar o HP automático.</small>'}
+          <button id="pmpRecalcularHp" type="button">↻ Recalcular HP e salvaguardas</button>
+          <small class="pmpVidaNota">Cada novo dado é rolado uma vez e fica salvo; mudar Constituição ou Robusto não rola novos dados. O HP atual preserva o dano sofrido.</small>
         </div>
         <input
           id="bonusEvasaoCa"
@@ -10011,21 +10327,36 @@ ativarSeletorHabilidadePokemonPmp(token);
 ativarSeletorItemPokemonPmp(token);
 ativarCalculoStatusPokemon();
 ativarIndicadoresBonusStatusPokemon(token);
+ativarLealdadeHpPokemonPmp(token);
+ativarProficienciasSalvaguardaPokemonPmp(token);
 ativarRolagensSalvaguarda(token);
+if(dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?.faltando>0 ||
+   Number(token.metadata[`${PREFIX}/pokemon-level`]||0)<nivelMinimoPokemonPmp(token))) {
+  void sincronizarDerivadosPokemonPmp(token,true).then(atualizado=>{
+    if(!atualizado || document.getElementById('pmpRecalcularHp')===null)return;
+    const hp=document.getElementById('hpMax'),hpa=document.getElementById('hpAtual');
+    if(hp)hp.value=atualizado.metadata[`${PREFIX}/hpMax`];
+    if(hpa)hpa.value=atualizado.metadata[`${PREFIX}/hpAtual`];
+  }).catch(e=>console.warn('HP automático:',e));
+}
 ativarRolagemIniciativa(token);
 ativarCalculadoraHp();
 ativarMovimentacaoComVelocidade(token, estagioVelocidade, megaAtivaStatus ? megaDistribuicaoStatus.movimentos : {});
-document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const novaProficiencia = Number( document .querySelector("#proficiencia") .value ) || 0; const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" ? "" : Math.max( 1, Math.trunc( Number(nivelPokemonBruto) || 1 ) ); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = document .querySelector("#iniciativaAlerta") ?.value === "1"; const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
+document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const novaProficiencia = Number( document .querySelector("#proficiencia") .value ) || 0; const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
+ : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
+const campoNivelPokemon=document.querySelector("#nivelPokemon");
+if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = document .querySelector("#iniciativaAlerta") ?.value === "1"; const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
   const statusTela = Number(String(document.querySelector(`#status-${atributo}`)?.value ?? "").trim().replace(",", "."));
   const bonusStatusMega = megaAtivaStatus ? (Number(megaDistribuicaoStatus.atributos?.[atributo]) || 0) : 0;
+  const bonusTalentos=bonusAtributosTalentosPmp(token)[atributo]||0;
   const statusBase = Number.isFinite(statusTela)
-    ? Math.trunc(statusTela - bonusStatusMega)
+    ? Math.trunc(statusTela - bonusStatusMega - bonusTalentos)
     : statusBaseDoToken(token, atributo);
   novosStatus[atributo] = statusBase;
   novosModificadores[atributo] = formatarBonus(modificadorPorStatus(statusBase));
   novasSalvaguardas[atributo] = document.querySelector(`#save-${atributo}`).value.trim();
 });
-const caBaseParaSalvar = dados.caBase - (megaAtivaStatus ? megaDistribuicaoStatus.ca : 0);
+const caBaseParaSalvar = dados.caBase - (megaAtivaStatus ? megaDistribuicaoStatus.ca : 0)-bonusCaTalentosPmp(token);
 await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of items) { item.metadata[
 `${PREFIX}/hpAtual`
 ] = dados.hpAtual; item.metadata[
@@ -10062,7 +10393,15 @@ await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of i
 `${PREFIX}/mod-${atributo}`
 ] = novosModificadores[ atributo ]; item.metadata[
 `${PREFIX}/save-${atributo}`
-] = novasSalvaguardas[ atributo ]; } ); } } ); document .querySelector("#hpAtual") .value = dados.hpAtual; document .querySelector("#hpMax") .value = dados.hpMax; if (dados.calculadoraAplicada) { document .querySelector("#alterarHp") .value = ""; } await criarStatusNoToken( token, dados.hpAtual, dados.hpMax, dados.ca ); } ); }
+] = novasSalvaguardas[ atributo ]; } ); atualizarDerivadosPokemonPmp(item.metadata,true); } } );
+const atualizado=await pegarTokenAtualizado(token.id);
+if(atualizado)Object.assign(token.metadata,atualizado.metadata);
+const hpAtualFinal=Number(token.metadata[`${PREFIX}/hpAtual`]??dados.hpAtual);
+const hpMaxFinal=Number(token.metadata[`${PREFIX}/hpMax`]??dados.hpMax);
+document.querySelector("#hpAtual").value=hpAtualFinal;
+document.querySelector("#hpMax").value=hpMaxFinal;
+if(dados.calculadoraAplicada)document.querySelector("#alterarHp").value="";
+await criarStatusNoToken(token,hpAtualFinal,hpMaxFinal,dados.ca); } ); }
 // 834 Moves extraídos dos JSONs originais PokédexPMP: id, nome, tipo, PP, tempo, alcance, duração e descrição.
 const POKEMON_MOVES_CATALOGO = Object.freeze((() => {
   // Catálogo compacto: evita repetir os mesmos nomes de campos 834 vezes.
@@ -10112,7 +10451,7 @@ function estadoMovePokemonPmp(token, numero) {
   const nomeAnterior = String(meta[`${PREFIX}/golpe${n}Nome`] ?? '').trim();
   const idAnterior = String(meta[`${PREFIX}/golpe${n}CatalogoId`] ?? '').trim();
   const cadastro = moveCatalogoPmp(idAnterior) || moveCatalogoPmp(nomeAnterior);
-  const max = Number.isInteger(cadastro?.pp) ? cadastro.pp : null; // Struggle: PP ilimitado; não criar contador numérico.
+  const max = Number.isInteger(cadastro?.pp) ? cadastro.pp + (talentosPokemonV23(token).includes("Incansável") ? 1 : 0) : null; // Struggle continua infinito.
   const ilimitado = cadastro?.pp === "Ilimitado";
   return {
     id: cadastro?.id || '',
@@ -10219,7 +10558,7 @@ async function salvarEstadoMovePokemonPmp(token, numero, proposta) {
   if (!presente || presente.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon') throw new Error('O Pokémon não está mais na cena.');
   const cadastrado = proposta.id ? moveCatalogoPmp(proposta.id) : null;
   if (proposta.id && !cadastrado) throw new Error('Golpe não encontrado no catálogo.');
-  const max = Number.isInteger(cadastrado?.pp) ? cadastrado.pp : null;
+  const max = Number.isInteger(cadastrado?.pp) ? cadastrado.pp + (talentosPokemonV23(presente).includes("Incansável") ? 1 : 0) : null;
   const ilimitado = cadastrado?.pp === "Ilimitado";
   const atual = ppInteiroLimitadoPmp(proposta.atual, max);
   const nome = cadastrado?.id || '';
@@ -14653,9 +14992,9 @@ function normalizarBuscaPokedexPmp(texto) {
     .toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-// Substitui apenas o status solicitado; não altera imagem, golpes, itens,
-// movimentos, vínculo ao treinador, condições, perícias nem nome/apelido.
-function aplicarEspeciePokemonLv1NaFicha(metadata, especie) {
+// Aplica os dados oficiais da espécie, respeitando seu nível mínimo e mantendo
+// o nível já alcançado. Não altera imagem, golpes, itens, equipe nem apelido.
+function aplicarEspeciePokemonLv1NaFicha(metadata, especie, nivelInformado = null) {
   if (!metadata || typeof metadata !== 'object') throw new Error('Ficha sem metadados.');
   if (!Array.isArray(especie) || especie.length !== 10 || !POKEDEX_ESPECIES_POR_NOME.has(especie[0])) {
     throw new Error('Espécie não cadastrada na PokédexPMP.');
@@ -14664,11 +15003,27 @@ function aplicarEspeciePokemonLv1NaFicha(metadata, especie) {
   if (![hp,ca,...atributos].every((valor) => Number.isFinite(valor))) {
     throw new Error(`Dados inválidos no registro de ${nome}.`);
   }
-  metadata[META_POKEMON_ESPECIE] = nome;
-  metadata[`${PREFIX}/hpAtual`] = hp;
-  metadata[`${PREFIX}/hpMax`] = hp;
-  metadata[`${PREFIX}/ca`] = ca;
-  metadata[`${PREFIX}/pokemon-level`] = 1;
+  const nomeAnterior=String(metadata[META_POKEMON_ESPECIE]||'');
+  const mesmaEspecie=nomeAnterior===nome;
+  const hpAntigoMax=Number(metadata[`${PREFIX}/hpMax`]);
+  const hpAntigoAtual=Number(metadata[`${PREFIX}/hpAtual`]);
+  // Ao evoluir, mantemos os PV perdidos. Criar uma espécie nova começa com HP cheio.
+  const danoAnterior=nomeAnterior&&Number.isFinite(hpAntigoMax)&&Number.isFinite(hpAntigoAtual)
+    ?Math.max(0,hpAntigoMax-hpAntigoAtual):0;
+  const nivelAntes=Number(metadata[`${PREFIX}/pokemon-level`]);
+  const nivelTela=Number(nivelInformado);
+  const nivelAtual=Number.isFinite(nivelAntes)&&nivelAntes>=1?Math.trunc(nivelAntes):1;
+  const nivelAproveitado=Number.isFinite(nivelTela)&&nivelTela>=1?Math.trunc(nivelTela):1;
+  const minimo=nivelMinimoEspeciePokemonPmp(nome);
+  const novoNivel=Math.max(minimo,Math.min(100,Math.max(nivelAtual,nivelAproveitado)));
+  metadata[META_POKEMON_ESPECIE]=nome;
+  // Um novo conjunto de dados é rolado apenas para níveis acima do mínimo
+  // da nova espécie. Reescolher a mesma espécie não rerrola HP ganho.
+  if(!mesmaEspecie) delete metadata[PMP_V23_HP];
+  metadata[`${PREFIX}/hpAtual`]=Math.max(0,hp-danoAnterior);
+  metadata[`${PREFIX}/hpMax`]=hp;
+  metadata[`${PREFIX}/ca`]=ca;
+  metadata[`${PREFIX}/pokemon-level`]=novoNivel;
   POKEDEX_ATRIBUTOS_PMP.forEach((atributo, indice) => {
     const valor = atributos[indice];
     metadata[`${PREFIX}/status-${atributo}`] = valor;
@@ -14682,6 +15037,7 @@ function aplicarEspeciePokemonLv1NaFicha(metadata, especie) {
     delete metadata[`${PREFIX}/selvagem-nature-aplicada`];
     aplicarNatureSelvagem(metadata, nature);
   }
+  atualizarDerivadosPokemonPmp(metadata,true);
 }
 
 async function preencherEspeciePokemonNoToken(token, nomeEspecie) {
@@ -14701,7 +15057,8 @@ async function preencherEspeciePokemonNoToken(token, nomeEspecie) {
   await OBR.scene.items.updateItems([token.id], (items) => {
     for (const item of items) {
       if (item.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon') continue;
-      aplicarEspeciePokemonLv1NaFicha(item.metadata, especie);
+      const nivelDigitado=Number(document.querySelector('#nivelPokemon')?.value);
+      aplicarEspeciePokemonLv1NaFicha(item.metadata, especie, nivelDigitado);
     }
   });
   const atualizado = await pegarTokenAtualizado(token.id);
@@ -14760,7 +15117,7 @@ function htmlSeletorEspeciePokemon() {
           Mostrar mais Pokémon
         </button>
         <div id="pokemonEspecieMensagem" class="pmpEspecieRodape" role="status">
-          Selecione uma espécie para definir HP, CA, STR, DEX, CON, INT, WIS, CHA e nível 1.
+          A espécie define HP, CA, atributos e nível mínimo automaticamente; um nível maior já conquistado é mantido.
         </div>
       </div>
     </div>`;
@@ -14790,10 +15147,11 @@ function ativarSeletorEspeciePokemon(token) {
     const trecho = encontrados.slice(0, limite);
     lista.innerHTML = trecho.map((indice) => {
       const [nome, numero, hp, ca] = POKEDEX_ESPECIES_PMP[indice];
+      const nivelMin=nivelMinimoEspeciePokemonPmp(nome);
       return `<button type="button" class="pmpEspecieOpcao" data-especie-indice="${indice}" role="option"
-        title="Selecionar ${esc(nome)}">
+        title="Selecionar ${esc(nome)} (Lv mínimo ${nivelMin})">
         <span>${esc(nome)}</span>
-        <span class="pmpEspecieNumero">#${String(numero).padStart(4,'0')} · HP ${hp} · CA ${ca}</span>
+        <span class="pmpEspecieNumero">#${String(numero).padStart(4,'0')} · Lv mín. ${nivelMin} · HP ${hp} · CA ${ca}</span>
       </button>`;
     }).join('') || '<p style="padding:8px">Nenhuma espécie encontrada.</p>';
     lista.scrollTop = anterior;
@@ -14815,7 +15173,7 @@ function ativarSeletorEspeciePokemon(token) {
     overlay.classList.add('aberto');
     overlay.setAttribute('aria-hidden', 'false');
     busca.value = '';
-    informar('Selecione uma espécie para aplicar seus status de nível 1.');
+    informar('Escolha uma espécie para aplicar seu nível mínimo, HP e atributos oficiais.');
     filtrar();
     busca.focus();
   });
@@ -14846,7 +15204,7 @@ function ativarSeletorEspeciePokemon(token) {
       if (document.getElementById('pokemonEspecieOverlay') !== overlay) return;
       mostrarFichaPokemon(resultado.token);
       const aviso = document.getElementById('pokemonEspecieAviso');
-      if (aviso) aviso.textContent = `✓ ${especie[0]} aplicado no nível 1.${resultado.avisoHud}`;
+      if (aviso) aviso.textContent = `✓ ${especie[0]} aplicado no Lv. ${nivelPokemonPmp(resultado.token)} · HP ${resultado.token.metadata[`${PREFIX}/hpMax`]}.${resultado.avisoHud}`;
     } catch (erro) {
       console.error('Erro ao preencher espécie Pokémon:', erro);
       informar(`Erro: ${erro?.message || String(erro)}`);
@@ -14944,6 +15302,7 @@ async function escolherNaturePokemonNoToken(token, nomeNature) {
     for (const item of items) {
       if (item.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon') continue;
       definirNaturePmpNaFicha(item.metadata, nomeNature);
+      atualizarDerivadosPokemonPmp(item.metadata,true);
     }
   });
   const atualizado = await pegarTokenAtualizado(token.id);
@@ -15102,10 +15461,47 @@ async function salvarTalentoPokemonCatalogado(token, indice, talentoNome) {
   await OBR.scene.items.updateItems([token.id], (items)=>{
     for(const item of items) if(item.metadata?.[`${PREFIX}/tipoFicha`] === 'pokemon') {
       item.metadata[META_POKEMON_TALENTOS_CATALOGO] = [...slots];
+      atualizarDerivadosPokemonPmp(item.metadata,true);
     }
   });
-  token.metadata[META_POKEMON_TALENTOS_CATALOGO]=[...slots];
+  const atualizado=await pegarTokenAtualizado(token.id);
+  if(atualizado) {
+    Object.assign(token.metadata,atualizado.metadata);
+    await sincronizarDerivadosPokemonPmp(token,true);
+  } else token.metadata[META_POKEMON_TALENTOS_CATALOGO]=[...slots];
   return slots;
+}
+
+function htmlConfiguracaoTalentoPokemonV23(token,nome,indice){
+ if(!nome)return '';
+ const config=configTalentosPokemonV23(token);
+ if(nome==='Observador') {
+  return `<label class="pmpTalEscolhas">+1 no atributo de escolha
+     <select data-no-autosave="1" data-pmp-talent-cfg="observador" data-slot="${indice}">
+       <option value="">Escolher</option><option value="int" ${config.observador==='int'?'selected':''}>INT +1</option>
+       <option value="sab" ${config.observador==='sab'?'selected':''}>SAB +1</option>
+     </select></label>`;
+ }
+ if(nome==='Perito') {
+  const ids=Array.isArray(config.perito)?config.perito:[];
+  const opcoes=PERICIAS.flatMap(g=>g.pericias);
+  return `<div class="pmpTalEscolhas"><strong>Escolha até 3 perícias</strong>${[0,1,2].map((j)=>`<select data-no-autosave="1" data-pmp-talent-cfg="perito" data-idx="${j}" data-slot="${indice}">
+   <option value="">Perícia ${j+1}</option>${opcoes.map(p=>`<option value="${p.id}" ${ids[j]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>`).join('')}</div>`;
+ }
+ return '';
+}
+async function salvarConfigTalentoPokemonV23(token,config){
+ const atualizado=await pegarTokenAtualizado(token.id);
+ if(!atualizado||atualizado.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')return null;
+ await OBR.scene.items.updateItems([token.id],items=>{
+  for(const item of items)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon'){
+   item.metadata[PMP_V23_TALENTOS_CFG]=config;
+   atualizarDerivadosPokemonPmp(item.metadata,true);
+  }
+ });
+ const novo=await pegarTokenAtualizado(token.id);
+ if(novo)Object.assign(token.metadata,novo.metadata);
+ return novo;
 }
 function htmlTalentosPokemonCatalogo(token) {
   const slots=talentosPokemonCatalogados(token);
@@ -15130,6 +15526,7 @@ function htmlTalentosPokemonCatalogo(token) {
     <button type="button" class="pmpTalBuscar" data-talento-buscar="${i}">🔎 Pesquisar talento</button>
     <button type="button" class="pmpTalNome" data-talento-nome="${i}" aria-expanded="false" ${talento?'':'disabled'}>${talento?esc(talento)+' ▾':'Nenhum talento selecionado'}</button>
     <div class="pmpTalDescricao" data-talento-descricao="${i}" hidden></div>
+    <div class="pmpTalConfig" data-talento-config="${i}">${htmlConfiguracaoTalentoPokemonV23(token,talento,i)}</div>
   </section>`).join('')}</div>
   <div id="pmpTalStatus" role="status" aria-live="polite" style="font-size:11px;min-height:14px;color:#177044"></div>
   <div id="pmpTalOverlay" class="pmpTalOverlay" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Escolher talento Pokémon">
@@ -15159,6 +15556,8 @@ function ativarTalentosPokemonCatalogo(token) {
       nome.disabled=!slots[i]||ocupado;nome.setAttribute('aria-expanded',String(!desc.hidden));
       remover.disabled=!slots[i]||ocupado;
       if (!desc.hidden)desc.textContent=TALENTOS_PMP_DESCRICOES[slots[i]]||'';
+      const extra=document.querySelector(`[data-talento-config="${i}"]`);
+      if(extra)extra.innerHTML=htmlConfiguracaoTalentoPokemonV23(token,slots[i],i);
     }
   };
   const fechar=()=>{if(ocupado)return;overlay.classList.remove('aberto');overlay.setAttribute('aria-hidden','true');};
@@ -15175,6 +15574,7 @@ function ativarTalentosPokemonCatalogo(token) {
     ocupado=true;mensagem.textContent='Salvando talento...';
     try{
       slots=await salvarTalentoPokemonCatalogado(token,i,nome);
+      atualizarPericiasPokemonVisiveisPmp(token);
       document.querySelectorAll('[data-talento-descricao]').forEach(el=>el.hidden=true);
       status.textContent=nome?`✓ Talento ${i+1}: ${nome} salvo.`:`✓ Talento ${i+1} removido.`;
       overlay.classList.remove('aberto');overlay.setAttribute('aria-hidden','true');
@@ -15194,6 +15594,19 @@ function ativarTalentosPokemonCatalogo(token) {
   lista.addEventListener('click',evento=>{const botao=evento.target.closest('[data-talento-escolha]');if(!botao||ativo===null||ocupado)return;
     const indice=Number(botao.dataset.talentoEscolha);if(Number.isInteger(indice)&&TALENTOS_PMP_NOMES[indice])salvar(ativo,TALENTOS_PMP_NOMES[indice]);
   });
+  document.querySelector('.pmpTalGrid')?.addEventListener('change',async evento=>{
+    const campo=evento.target.closest('[data-pmp-talent-cfg]');if(!campo||ocupado)return;
+    const config={...configTalentosPokemonV23(token)};
+    if(campo.dataset.pmpTalentCfg==='observador')config.observador=['int','sab'].includes(campo.value)?campo.value:'';
+    if(campo.dataset.pmpTalentCfg==='perito'){
+      const usados=[...document.querySelectorAll('[data-pmp-talent-cfg="perito"]')].map(el=>el.value);
+      config.perito=usados.filter((v,i)=>v&&usados.indexOf(v)===i).slice(0,3);
+    }
+    ocupado=true;
+    try{await salvarConfigTalentoPokemonV23(token,config);atualizarPericiasPokemonVisiveisPmp(token);status.textContent='✓ Efeito do talento aplicado.';}
+    catch(e){status.textContent='Erro ao salvar escolha: '+(e?.message||String(e));}
+    finally{ocupado=false;redesenhar();}
+  });
   pesquisa.addEventListener('input',filtrar);
   pesquisa.addEventListener('keydown',evento=>{if(evento.key==='Escape'){evento.preventDefault();fechar();}if(evento.key==='Enter'){const b=lista.querySelector('[data-talento-escolha]');if(b){evento.preventDefault();b.click();}}});
   get('pmpTalFechar')?.addEventListener('click',fechar);
@@ -15204,10 +15617,7 @@ function ativarTalentosPokemonCatalogo(token) {
 
 function mostrarFichaPokemonPericias( token ) { const app = document.querySelector("#app");
 const valoresPericias = {};
-PERICIAS.forEach( (grupo) => { grupo.pericias.forEach( (pericia) => { valoresPericias[ pericia.id ] = valorPericiaComPadrao(
-  token.metadata[`${PREFIX}/pokemon-pericia-${pericia.id}`],
-  bonusAutomaticoPericiaPokemon(token, grupo.atributo)
-); } ); } );
+PERICIAS.forEach( (grupo) => { grupo.pericias.forEach( (pericia) => { valoresPericias[pericia.id]=valorPericiaPokemonV23(token,pericia.id,grupo.atributo); } ); } );
 app.innerHTML = `
       ${ESTILO_FICHA}
       ${cabecalhoPokemon(token, 3)}
@@ -15234,9 +15644,15 @@ app.innerHTML = `
         </span>
       </div>
 
-      ${criarPericiasPokemon(
-          valoresPericias
-      )}
+      <div class="pmpSkillsTitulo" style="border:1px solid #20a4cf;border-radius:8px;padding:8px;margin:4px 0 8px;">
+        <strong>PERÍCIAS DA ESPÉCIE:</strong>
+        ${(() => {
+          const naturais=periciasNaturaisPokemonPmp(token);
+          const nomes=PERICIAS.flatMap(grupo=>grupo.pericias).filter(p=>naturais.has(p.id)).map(p=>p.nome);
+          return nomes.length?esc(nomes.join(' • ')):'Nenhuma perícia natural registrada para esta espécie.';
+        })()}
+      </div>
+      ${criarPericiasPokemon(valoresPericias,token)}
 
       <div style="height:8px"></div>
 
@@ -15274,10 +15690,14 @@ const salvarPericiasPokemonDaTela = async () => {
         grupo.pericias.forEach((pericia) => {
           const chave = `${PREFIX}/pokemon-pericia-${pericia.id}`;
           const valor = String(novasPericias[pericia.id] ?? "").trim();
-          const automatico = bonusAutomaticoPericiaPokemon(token, grupo.atributo);
-          const jaPersonalizada = String(token.metadata?.[chave] ?? "").trim() !== "";
-          if (!valor || (!jaPersonalizada && valor === automatico)) delete item.metadata[chave];
-          else item.metadata[chave] = valor;
+          // Vazio não equivale a zero: não alterar a perícia sem valor válido.
+          if(!valor)return;
+          const total=Number(valor.replace(',','.'));
+          if(!Number.isFinite(total))return;
+          const automatico=valorPericiaAutoPokemonPmp(item,pericia.id,grupo.atributo);
+          const bonusManual=total-automatico;
+          item.metadata[`${PMP_V23_PERICIA_EXTRA}${pericia.id}`]=bonusManual;
+          delete item.metadata[chave];
         });
       });
     }
