@@ -1,6 +1,8 @@
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
+// V60 — Dice+ mostra bônus fixo de dano e aplica metade diretamente na fórmula;
+// V59 — HP <= 1/3 automático e Buffs / Estágios mais próximos de Mega.
 // V58 — Move 6: CD do alvo determina automaticamente dano inteiro/metade;
 // a rolagem acontece após a salvaguarda e fica vinculada ao Move e alvo corretos.
 // V55 — CD sem dano não tem crítico; botões pequenos das habilidades dentro da descrição.
@@ -335,6 +337,9 @@ function pmp6AplicarDebuffsDeCdNoAlvo(alvo,regra,confusaoTurnos) {
   return {alterado,detalhes};
 }
 
+// V60 — CD de dano: Dice+ recebe a fórmula com bônus inteiro e divisão
+// por dois quando a salvaguarda passa. O total retornado JÁ é dano final.
+// Mantém V59 (habilidades de 1/3 do HP e layout compacto).
 // V58 — resultado estruturado do último teste de CD com dano.
 // O registro acompanha o token atacante e é invalidado ao selecionar outro Move.
 const PMP58_CD_DANO = `${PREFIX}/move6-cd-dano-automatico`;
@@ -343,15 +348,34 @@ function pmp58ContextoDanoCd(token,move){
   const p=token?.metadata?.[PMP58_CD_DANO];
   return p&&typeof p==='object'&&p.moveId===move?.id&&p.atacanteId===String(token.id) ? p : null;
 }
-function pmp58ResolverQuantidadeDano(c,resultadoDados,passou){
-  const bruto=Math.max(0,Math.trunc(Number(resultadoDados)+Number(c.modDano||0)));
-  const base=c.queimado?Math.floor(bruto/2):bruto;
-  // O bônus +10 do Mestre à Distância só existe quando o alvo FALHOU.
-  if(passou){
-    if(!c.sucessoMetade)return {base,dano:null,regra:'manual'};
-    return {base,dano:Math.floor(base/2),regra:'metade'};
+// Formula exibida no Dice+ é a mesma regra aplicada ao dano, incluindo o
+// modificador fixo, queimadura, metade em CD superada e Mestre somente na falha.
+// Dice+ arredonda automaticamente a divisão (/) para baixo.
+function pmp60FormulaDanoCd(c,passou){
+  const dados=Number(c?.dados),faces=Number(c?.faces),mod=Number(c?.modDano||0);
+  if(!Number.isInteger(dados)||dados<1||!Number.isInteger(faces)||faces<2||!Number.isInteger(mod))
+    throw new Error('Dados ou modificador de dano inválidos.');
+  if(passou&&!c.sucessoMetade)return null;
+  const base=`${dados}d${faces}${mod>0?`+${mod}`:mod<0?String(mod):''}`;
+  let formula=base;
+  if(c.queimado)formula=`(${formula})/2`;
+  if(passou)formula=`(${formula})/2`;
+  else {
+    const bonusMestre=Number(c.bonusMestreCDFalha||0);
+    if(!Number.isInteger(bonusMestre))throw new Error('Bônus do Mestre à Distância inválido.');
+    if(bonusMestre>0)formula=`${formula}+${bonusMestre}`;
+    if(bonusMestre<0)formula=`${formula}${bonusMestre}`;
   }
-  return {base,dano:base+Number(c.bonusMestreCDFalha||0),regra:'completo'};
+  return formula;
+}
+function pmp58ResolverQuantidadeDano(c,totalDicePlus,passou){
+  if(passou&&!c.sucessoMetade)return {base:null,dano:null,regra:'manual'};
+  const total=Number(totalDicePlus);
+  if(!Number.isFinite(total))throw new Error('Dice+ não retornou um total de dano válido.');
+  // O Dice+ já rolou 3d10+2 ou (3d10+2)/2; nunca somar +2 de novo.
+  const dano=Math.max(0,Math.floor(total));
+  const bonusMestre=passou?0:Number(c.bonusMestreCDFalha||0);
+  return {base:passou?null:Math.max(0,dano-bonusMestre),dano,regra:passou?'metade':'completo'};
 }
 async function pmp58RolarDanoCd(atacanteId){
   const id=String(atacanteId);
@@ -371,13 +395,16 @@ async function pmp58RolarDanoCd(atacanteId){
     if(p.passou && !c.sucessoMetade){
       return {concluido:false,texto:`⚠️ ${e.move.id}: o alvo passou, mas o catálogo não especifica metade do dano. Consulte a descrição; nenhum dano automático aplicado.`};
     }
-    const formula=`${c.dados}d${c.faces}`;
-    const nome=`Dano ${e.move.id} · ${p.alvoNome}`;
-    const primeiro=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dados 1');
+    // A metade é calculada pelo PRÓPRIO Dice+, visível para todos na rolagem.
+    // Exemplo: Flamethrower 3d10+2; sucesso = (3d10+2)/2, arredondado abaixo.
+    const formula=pmp60FormulaDanoCd(c,p.passou);
+    if(!formula)throw new Error('Este Move não prevê dano automático no sucesso da CD.');
+    const nome=`Dano ${e.move.id} · ${p.alvoNome} · ${p.passou?'PASSOU CD: METADE':'FALHOU CD: INTEIRO'}`;
+    const primeiro=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dano 1');
     if(primeiro===null)return {concluido:false,texto:'🎲 Dano da CD cancelado no Dice+. A salvaguarda e o PP permanecem registrados; clique em TENTAR DANO DA CD.'};
     let segundo=null,valor=primeiro;
     if(c.vantagemDados||c.desvantagemExtra){
-      segundo=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dados 2');
+      segundo=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dano 2');
       if(segundo===null)return {concluido:false,texto:'🎲 Segunda rolagem de dano da CD não concluída. Sem recuo ou consumo; clique em TENTAR DANO DA CD.'};
       valor=c.vantagemDados?Math.max(primeiro,segundo):Math.min(primeiro,segundo);
     }
@@ -391,7 +418,7 @@ async function pmp58RolarDanoCd(atacanteId){
       const atual=pmp58ContextoDanoCd(atualizado,e.move);
       if(!atual||atual.status!=='pendente'||atual.alvoId!==p.alvoId)
         throw new Error('A CD já foi modificada; dano não aplicado novamente.');
-      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base};
+      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base,formulaDano:formula};
     });
     let efeitos='';
     if(c.eletromorphosisAtiva){
@@ -420,9 +447,9 @@ async function pmp58RolarDanoCd(atacanteId){
     }
     const sequencia=segundo===null?`${primeiro}`:`${primeiro} / ${segundo} → ${valor} (${c.vantagemDados?'maior':'menor'})`;
     const texto=`🎲 DANO AUTOMÁTICO — ${e.move.id} contra ${p.alvoNome}\n`+
-      `Rolagem: ${formula} → ${sequencia}; modificador ${c.modDano>=0?'+':''}${c.modDano}${c.queimado?' · Queimado ÷2':''}.\n`+
-      `Dano-base: ${quantidade.base}. CD ${p.cd}: ${p.passou?'✅ PASSOU → METADE':'❌ FALHOU → COMPLETO'}.\n`+
-      `💥 DANO FINAL: ${quantidade.dano}${!p.passou&&c.bonusMestreCDFalha?' (inclui +10 Mestre à Distância)':''}.`+
+      `Dice+: ${formula} → ${sequencia}. O modificador ${c.modDano>=0?'+':''}${c.modDano} já está INCLUÍDO na rolagem.\n`+
+      `CD ${p.cd}: ${p.passou?'✅ PASSOU → METADE DO DANO, ARREDONDADA PARA BAIXO':'❌ FALHOU → DANO COMPLETO'}.\n`+
+      `💥 DANO FINAL: ${quantidade.dano}${!p.passou&&c.bonusMestreCDFalha?' (inclui +'+c.bonusMestreCDFalha+' Mestre à Distância)':''}.`+
       `${efeitos}\nℹ️ O dano foi rolado, mas os PV do alvo não são descontados automaticamente por esta função.`;
     return {concluido:true,texto,dano:quantidade.dano};
   }catch(erro){return {concluido:false,texto:`⚠️ Dano da CD: ${String(erro?.message||erro)}`};}
@@ -564,7 +591,7 @@ async function pmp6ResolverAlvoCd(alvoId) {
     }
     try {
       await OBR.scene.items.updateItems([idAtacante],itens=>{
-        for(const item of itens)if(pmp6AlvoPokemonValido(item))item.metadata[PMP6_ULTIMO_TESTE_CD]=resultado;
+        for(const item of itens)if(pmp6AlvoPokemonValido(item))item.metadata[PMP6_ULTIMO_TESTE_CD]=resumo;
       });
     }catch(erro){
       resumo+='\n⚠️ Resultado rolado e PP descontado, mas falhou salvar o histórico na ficha.';
@@ -9898,7 +9925,7 @@ function menuPokemon(paginaAtual) {
       white-space:normal!important;
     ">${rotulo}</button>`;
   return `
-    <div class="fichaAbas" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
+    <div class="fichaAbas${paginaAtual === 2 ? ' pmp59AbasMoves' : ''}" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
       ${aba("paginaPokemon1", 1, "STATUS")}
       ${aba("paginaPokemon2", 2, "MOVES / BUFFS")}
       ${aba("paginaPokemon3", 3, "TAL/PER")}
@@ -12480,6 +12507,18 @@ function pmp6CalculoCompleto(token,move,configUso={}) {
   return pmp6CalculoSemDano(token,move);
 }
 
+// V59 — HP a 1/3: somente Blaze/Torrent/Overgrow/Swarm e Move do tipo correto.
+// O limite e inclusivo. HP 0 nunca ativa bonus ofensivo.
+function pmp59EstadoHabilidadeHp(token, habilidade, tipo) {
+  const tipos={Blaze:'Fire', Torrent:'Water', Overgrow:'Grass', Swarm:'Bug'};
+  if(tipos[habilidade]!==tipo)return null;
+  const vida=Number(token?.metadata?.[`${PREFIX}/hpAtual`]);
+  const maxVida=Number(token?.metadata?.[`${PREFIX}/hpMax`]);
+  if(!Number.isFinite(vida)||!Number.isFinite(maxVida)||maxVida<=0)return null;
+  const limite=Math.floor(maxVida/3);
+  return {habilidade,vida,maxVida,limite,ativa:vida>0&&vida<=maxVida/3};
+}
+
 function pmp6BonusDeDano(token, move, configUso={}) {
   const nivel=nivelPokemonPmp(token), pb=proficienciaPorNivelPokemonPmp(token);
   const poder=Object.entries(move?.poderMove||{}).filter(([a,v])=>
@@ -12660,9 +12699,11 @@ function pmp6BonusDeDano(token, move, configUso={}) {
     else quantidade+=Math.floor(quantidade/2);
     notas.push(`${nome}: ajuste direto dos dados antes da amplificação.`);
   };
-  const vida=Number(token?.metadata?.[`${PREFIX}/hpAtual`]),maxVida=Number(token?.metadata?.[`${PREFIX}/hpMax`]);
-  if(['Blaze','Torrent','Overgrow','Swarm'].includes(habilidade)&&Number.isFinite(vida)&&maxVida>0&&vida<maxVida/3 &&
-      ({Blaze:'Fire',Torrent:'Water',Overgrow:'Grass',Swarm:'Bug'})[habilidade]===tipo)adicionarMetade(habilidade);
+  const estadoUmTerco=pmp59EstadoHabilidadeHp(token,habilidade,tipo);
+  if(estadoUmTerco){
+    if(estadoUmTerco.ativa)adicionarMetade(habilidade);
+    notas.push(`${habilidade}: ${estadoUmTerco.ativa?'ATIVA':'inativa'} com ${estadoUmTerco.vida}/${estadoUmTerco.maxVida} PV (limite: ${estadoUmTerco.limite} PV).`);
+  }
   if(habilidade==='Technician'){
     const ult=pmp6NivelDano(move,17);
     if(ult&&ult.dados*ult.faces<=30)adicionarMetade('Technician');
@@ -12782,6 +12823,7 @@ function htmlMove6Pmp(token) {
           <button type="button" data-pmp6-modalidade="distancia">🎯 À DISTÂNCIA</button></div>
         </div>
         <div id="pmp6BonusEstagio" class="pmp6BonusEstagio" aria-live="polite"></div>
+        <div id="pmp59FaixaHpBaixo" class="pmp59FaixaHpBaixo" aria-live="polite" hidden></div>
         <div id="pmp6ItemEquipado" class="pmp6ItemEquipado" aria-live="polite">🎒 Consultando equipamento...</div>
         <label id="pmp6GemaControle" class="pmp6GemaControle" hidden>
           <input id="pmp6UsarGema" type="checkbox" data-no-autosave="1"> 💎 USAR E CONSUMIR GEMA NO PRÓXIMO DANO (+1 AMP)
@@ -12822,6 +12864,8 @@ function htmlMove6Pmp(token) {
 }
 
 const ESTILO_PMP6 = `<style>
+ #app .fichaAbas.pmp59AbasMoves{margin-bottom:6px!important;}
+ #app h3.pmp59TituloBuffs{margin-top:4px!important;}
  #app .pmp6AvisoAlvo{color:#9f1414;font-size:11px;font-weight:900;white-space:pre-line;padding:8px 0}
  #app #pmp6CancelarAlvo{background:#fff3f3!important;color:#991b1b!important;border:1px solid #c52a2a!important;margin:6px 0;min-height:35px!important}
  #app #pmp6CancelarAlvo[hidden],#app #pmp51CancelarCura[hidden]{display:none!important}
@@ -12850,6 +12894,11 @@ const ESTILO_PMP6 = `<style>
  #app .pmp6ModoEscolha button{font-size:10px!important;font-weight:900!important;min-height:32px!important;padding:5px!important;color:#eaf9ff!important;background:#0b2d4c!important;border:1px solid #168dd6!important;}
  #app .pmp6ModoEscolha button.ativo{background:#007abb!important;border-color:#08d6ff!important;color:#fff!important;box-shadow:0 0 0 1px #09d2ff;}
  #app .pmp6BonusEstagio{margin:3px 0 9px;padding:6px 8px;border-radius:7px;background:#e9f7ff;border:1px solid #67bded;color:#075284;font-size:10px;font-weight:900;}
+ #app .pmp59FaixaHpBaixo{margin:3px 0 9px;padding:6px 8px;border-radius:7px;background:#f3f6fa;border:1px solid #bccbd6;color:#3e5260;font-size:10px;font-weight:850;line-height:1.35;}
+ #app .pmp59FaixaHpBaixo.ativa{background:#ecfff0;border-color:#31a96a;color:#136538;}
+ #app .pmp59FaixaHpBaixo[hidden]{display:none!important;}
+ #app.temaEscuroFicha .pmp59FaixaHpBaixo{background:#102338;color:#e4edf9;border-color:#3978a3;}
+ #app.temaEscuroFicha .pmp59FaixaHpBaixo.ativa{background:#10362b;color:#aaffce;border-color:#37d39c;}
   #app .pmp6ItemEquipado{margin:3px 0 9px;padding:7px 9px;border-radius:7px;background:#f3ffef;border:1px solid #61a95c;color:#23531f;font-size:11px;font-weight:900;line-height:1.5;white-space:pre-line;}
   #app.temaEscuroFicha .pmp6ItemEquipado{background:#092b28!important;border-color:#38bd99!important;color:#edfff5!important;-webkit-text-fill-color:#edfff5!important;}
   #app .pmp6GemaControle,#app .pmp6PlacaControle{display:flex;align-items:center;gap:8px;padding:8px 9px;margin:5px 0 9px;border:1px solid #138ec4;border-radius:9px;background:#e7f9ff;color:#16405a;font-size:11px;font-weight:850;line-height:1.4;}
@@ -12958,6 +13007,13 @@ function ativarMove6Pmp(token) {
         ? `${info.categoriaDano} · ${label} ${estagio>=0?'+':''}${estagio} estágio(s) → ${info.bonusBuff>=0?'+':''}${info.bonusBuff} no dano`
         : `${pmp6RotuloCategoria(m,nivelPokemonPmp(token))} · ${m.tempo||'Tempo não informado'}`;
     } else q('pmp6BonusEstagio').textContent='';
+    const estadoVida=info?.danoDisponivel?pmp59EstadoHabilidadeHp(token,info.habilidade,info.tipo):null;
+    const faixaVida=q('pmp59FaixaHpBaixo');
+    faixaVida.hidden=!estadoVida;
+    faixaVida.classList.toggle('ativa',Boolean(estadoVida?.ativa));
+    faixaVida.textContent=estadoVida
+      ? `${estadoVida.habilidade} ${estadoVida.ativa?'ATIVA — bônus de dano já incluído nos dados':'inativa'} · HP ${estadoVida.vida}/${estadoVida.maxVida} · ativa com até ${estadoVida.limite} PV.`
+      : '';
     const itemAtivo=info?.item||'';
     const controleGema=q('pmp6GemaControle'),controlePlaca=q('pmp6PlacaControle');
     controleGema.hidden=!info?.gemaElegivel;
@@ -12995,6 +13051,8 @@ function ativarMove6Pmp(token) {
       :info?.curaDados?info.formulaCura||'Cura na descrição':'SEM DADOS DE DANO';
     q('pmp6RotuloEfeito').textContent=info?.curaDados?'CURA (ROLAGEM SEPARADA)':info?.danoDisponivel?'DANO AUTOMÁTICO':'EFEITO / DESCRIÇÃO';
     const danoCdAtual=cd?pmp58ContextoDanoCd(token,m):null;
+    if(cd&&danoCdAtual?.status==='concluido'&&Number.isFinite(Number(danoCdAtual.dano)))
+      q('pmp6Dano').textContent=`💥 ${danoCdAtual.dano} DE DANO · ${danoCdAtual.passou?'CD PASSOU (METADE)':'CD FALHOU (INTEIRO)'}`;
     q('pmp6RolarDano').hidden=!info?.danoDisponivel||(cd&&danoCdAtual?.status==='concluido');
     q('pmp6RolarDano').textContent=cd?(danoCdAtual?.status==='pendente'?'🎲 TENTAR DANO DA CD':'🎯 USE CD PARA ROLAR DANO'):'🎲 ROLAR DANO';
     q('pmp6RolarCura').hidden=!info?.curaDados;
@@ -13303,8 +13361,17 @@ function ativarMove6Pmp(token) {
   // Contexto revalida mudanças na iniciativa e portadores de aura na cena.
   let agendaMudancaCena=null;
   let cancelarContexto=null;
-  cancelarContexto=OBR.scene.items.onChange(()=>{
+  cancelarContexto=OBR.scene.items.onChange(itens=>{
     if(!card.isConnected){cancelarContexto?.();return;}
+    // V59: o token local nao deve continuar com HP antigo apos dano/cura em outro painel.
+    const estadoAtual=Array.isArray(itens)?itens.find(it=>String(it.id)===String(token.id)):null;
+    if(estadoAtual?.metadata){
+      for(const campo of ['hpAtual','hpMax']){
+        const chave=`${PREFIX}/${campo}`;
+        if(Object.prototype.hasOwnProperty.call(estadoAtual.metadata,chave))
+          token.metadata[chave]=estadoAtual.metadata[chave];
+      }
+    }
     if(agendaMudancaCena!==null)clearTimeout(agendaMudancaCena);
     agendaMudancaCena=setTimeout(()=>{agendaMudancaCena=null;void atualizarContexto();},160);
   });
@@ -13971,9 +14038,9 @@ app.innerHTML = `
     ${ESTILO_FICHA}
     ${cabecalhoPokemon(token, 2)}
     ${avisoBloqueioMoves}
-    <h3 style="
+    <h3 class="pmp59TituloBuffs" style="
       text-align:center;
-      margin:4px 0 5px;
+      margin:0 0 5px;
       line-height:1.05;
     ">Buffs / Estágios</h3>
     <div style="
