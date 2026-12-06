@@ -1,6 +1,10 @@
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
+// V58 — Move 6: CD do alvo determina automaticamente dano inteiro/metade;
+// a rolagem acontece após a salvaguarda e fica vinculada ao Move e alvo corretos.
+// V55 — CD sem dano não tem crítico; botões pequenos das habilidades dentro da descrição.
+// V54 — Sheer Force e Flash Fire manuais; reparo dos zeros de locomoção legados.
 // V51 — Stance Change, Electromorphosis e cura aplicada ao próprio usuário/alvo.
 // V50 — debuffs de CD aplicados no Pokémon alvo após falha na salvaguarda.
 // V49 — buffs próprios automáticos e críticos expandidos no Dice+ por item/estágio.
@@ -9,7 +13,7 @@ const PREFIX = "pokemon-mundo-perfeito";
 // V46 — metadados de ativação voluntária (por token), não alteram a habilidade escolhida.
 const PMP6_MANUAL_HABILIDADE = `${PREFIX}/pmp6-habilidade-amp-manual`;
 const PMP6_FONTES_RECEBIDAS = `${PREFIX}/pmp6-fontes-amp-recebidas`;
-const PMP6_HABILIDADES_MANUAIS = Object.freeze(['Neuroforce','Rivalry','Battery','Dark Aura','Fairy Aura']);
+const PMP6_HABILIDADES_MANUAIS = Object.freeze(['Neuroforce','Rivalry','Battery','Dark Aura','Fairy Aura','Sheer Force','Flash Fire']);
 // Whitelist conferida nas descrições do catálogo PokédexPMP: Moves danosos
 // com efeito adverso adicional no alvo (condição, redução de status ou restrição).
 // Não inclui bônus de dano próprios, recuo, nem redução de status do usuário.
@@ -331,6 +335,100 @@ function pmp6AplicarDebuffsDeCdNoAlvo(alvo,regra,confusaoTurnos) {
   return {alterado,detalhes};
 }
 
+// V58 — resultado estruturado do último teste de CD com dano.
+// O registro acompanha o token atacante e é invalidado ao selecionar outro Move.
+const PMP58_CD_DANO = `${PREFIX}/move6-cd-dano-automatico`;
+const pmp58DanoEmAndamento=new Set();
+function pmp58ContextoDanoCd(token,move){
+  const p=token?.metadata?.[PMP58_CD_DANO];
+  return p&&typeof p==='object'&&p.moveId===move?.id&&p.atacanteId===String(token.id) ? p : null;
+}
+function pmp58ResolverQuantidadeDano(c,resultadoDados,passou){
+  const bruto=Math.max(0,Math.trunc(Number(resultadoDados)+Number(c.modDano||0)));
+  const base=c.queimado?Math.floor(bruto/2):bruto;
+  // O bônus +10 do Mestre à Distância só existe quando o alvo FALHOU.
+  if(passou){
+    if(!c.sucessoMetade)return {base,dano:null,regra:'manual'};
+    return {base,dano:Math.floor(base/2),regra:'metade'};
+  }
+  return {base,dano:base+Number(c.bonusMestreCDFalha||0),regra:'completo'};
+}
+async function pmp58RolarDanoCd(atacanteId){
+  const id=String(atacanteId);
+  if(pmp58DanoEmAndamento.has(id))return {concluido:false,texto:'🎲 Rolagem de dano da CD já em andamento.'};
+  pmp58DanoEmAndamento.add(id);
+  try{
+    const usuario=await pegarTokenAtualizado(id);
+    if(!pmp6AlvoPokemonValido(usuario))throw new Error('Atacante não encontrado.');
+    const e=pmp6Estado(usuario),p=pmp58ContextoDanoCd(usuario,e.move);
+    if(!p)throw new Error('Use a mira de CD para escolher um alvo antes de rolar o dano.');
+    if(p.status==='concluido')return {concluido:true,texto:`✅ Dano desta CD já foi rolado: ${p.dano} no alvo ${p.alvoNome}. Não repetir a rolagem.`};
+    if(p.status!=='pendente')throw new Error('Este resultado de CD não permite outra rolagem.');
+    if(e.move==null||pmp6TipoExecucao(e.move)!=='cd'||!pmp6TemDadosDano(e.move,nivelPokemonPmp(usuario)))throw new Error('O Move da CD mudou ou não tem dados de dano.');
+    const contexto=await pmp6ContextoDeCena(id);
+    const c=pmp6BonusDeDano(usuario,e.move,{...contexto,consumirGema:p.consumirGema===true});
+    if(!c)throw new Error('Não foi possível calcular o dano.');
+    if(p.passou && !c.sucessoMetade){
+      return {concluido:false,texto:`⚠️ ${e.move.id}: o alvo passou, mas o catálogo não especifica metade do dano. Consulte a descrição; nenhum dano automático aplicado.`};
+    }
+    const formula=`${c.dados}d${c.faces}`;
+    const nome=`Dano ${e.move.id} · ${p.alvoNome}`;
+    const primeiro=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dados 1');
+    if(primeiro===null)return {concluido:false,texto:'🎲 Dano da CD cancelado no Dice+. A salvaguarda e o PP permanecem registrados; clique em TENTAR DANO DA CD.'};
+    let segundo=null,valor=primeiro;
+    if(c.vantagemDados||c.desvantagemExtra){
+      segundo=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dados 2');
+      if(segundo===null)return {concluido:false,texto:'🎲 Segunda rolagem de dano da CD não concluída. Sem recuo ou consumo; clique em TENTAR DANO DA CD.'};
+      valor=c.vantagemDados?Math.max(primeiro,segundo):Math.min(primeiro,segundo);
+    }
+    const quantidade=pmp58ResolverQuantidadeDano(c,valor,p.passou);
+    if(quantidade.dano===null)return {concluido:false,texto:'⚠️ O sucesso nesta CD não tem regra automática de dano. Verifique a descrição.'};
+    // Registra conclusão ANTES dos efeitos acessórios para impedir novas rolagens
+    // caso um item falhe ao atualizar ou a interface seja aberta novamente.
+    await OBR.scene.items.updateItems([id],itens=>{
+      const atualizado=itens.find(it=>String(it.id)===id&&pmp6AlvoPokemonValido(it));
+      if(!atualizado)throw new Error('Atacante não encontrado ao salvar dano.');
+      const atual=pmp58ContextoDanoCd(atualizado,e.move);
+      if(!atual||atual.status!=='pendente'||atual.alvoId!==p.alvoId)
+        throw new Error('A CD já foi modificada; dano não aplicado novamente.');
+      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base};
+    });
+    let efeitos='';
+    if(c.eletromorphosisAtiva){
+      try{
+        await OBR.scene.items.updateItems([id],itens=>{
+          for(const it of itens)if(pmp6AlvoPokemonValido(it)&&pmp51CargaEletromorfose(it))it.metadata[PMP51_CARGA_ELETROMORPHOSIS]=false;
+        });
+        efeitos+='\n⚡ Electromorphosis: carga consumida.';
+      }catch(erro){efeitos+='\n⚠️ Consumo de Electromorphosis falhou; desative a carga manualmente.';}
+    }
+    if(c.item==='Life Orb'){
+      try{
+        const recuo=await aplicarRecuoLifeOrbAoRolarDano(usuario);
+        if(recuo)efeitos+=`\n🔴 Life Orb: ${Math.abs(recuo.diferenca)} PV de recuo · HP ${recuo.hpAnterior} → ${recuo.hpNovo}/${recuo.hpMax}.`;
+        else efeitos+='\n⚠️ Life Orb não cobrada: equipamento já foi retirado.';
+      }catch(erro){efeitos+=`\n⚠️ Falhou o recuo de Life Orb: ${String(erro?.message||erro)}.`;}
+    }
+    if(c.gemaAplicada){
+      try{
+        await OBR.scene.items.updateItems([id],itens=>{
+          for(const it of itens)if(pmp6AlvoPokemonValido(it)&&it.metadata?.[META_ITEM_POKEMON_CATALOGO]===c.item)
+            it.metadata[META_ITEM_POKEMON_CATALOGO]='';
+        });
+        efeitos+=`\n💎 ${c.item} consumida.`;
+      }catch(erro){efeitos+=`\n⚠️ Não foi possível consumir ${c.item}; retire a Gema manualmente.`;}
+    }
+    const sequencia=segundo===null?`${primeiro}`:`${primeiro} / ${segundo} → ${valor} (${c.vantagemDados?'maior':'menor'})`;
+    const texto=`🎲 DANO AUTOMÁTICO — ${e.move.id} contra ${p.alvoNome}\n`+
+      `Rolagem: ${formula} → ${sequencia}; modificador ${c.modDano>=0?'+':''}${c.modDano}${c.queimado?' · Queimado ÷2':''}.\n`+
+      `Dano-base: ${quantidade.base}. CD ${p.cd}: ${p.passou?'✅ PASSOU → METADE':'❌ FALHOU → COMPLETO'}.\n`+
+      `💥 DANO FINAL: ${quantidade.dano}${!p.passou&&c.bonusMestreCDFalha?' (inclui +10 Mestre à Distância)':''}.`+
+      `${efeitos}\nℹ️ O dano foi rolado, mas os PV do alvo não são descontados automaticamente por esta função.`;
+    return {concluido:true,texto,dano:quantidade.dano};
+  }catch(erro){return {concluido:false,texto:`⚠️ Dano da CD: ${String(erro?.message||erro)}`};}
+  finally{pmp58DanoEmAndamento.delete(id);}
+}
+
 async function pmp6ResolverAlvoCd(alvoId) {
   const estado=pmp6CdPendente;
   if(!estado || pmp6CdResolvendo)return false;
@@ -375,7 +473,8 @@ async function pmp6ResolverAlvoCd(alvoId) {
     // selecionada no Pokémon e estágio de evasão do alvo.
     const bonus=totalSalvaguardaPokemonPmp(alvo,atributo)
       +normalizarEstagioBuff(alvo.metadata?.[`${PREFIX}/buff-evas`]??0,'evas');
-    const formula=pmp6FormulaSalvaguardaCritica(atacante,bonus);
+    const cdSemCritico=pmp55CdSemCritico(estadoAtual.move,nivelPokemonPmp(atacante));
+    const formula=pmp55FormulaSalvaguarda(atacante,estadoAtual.move,bonus);
     const nomeAlvo=pmp6NomeTokenAlvo(alvo);
     const titulo=`${nomeAlvo} · ${calculo.save} contra ${estadoAtual.move.id} (CD ${calculo.cd})`;
     const primeiro=await rolarNoDicePlusComResultado(formula,titulo,'Move 6 · Salvaguarda do alvo');
@@ -393,7 +492,7 @@ async function pmp6ResolverAlvoCd(alvoId) {
     }
     const total=segundo===null?primeiro:Math.min(primeiro,segundo);
     const natural=total-bonus;
-    const falhaCritica=natural<=pmp6LimiteFalhaCriticaCd(atacante);
+    const falhaCritica=!cdSemCritico && natural<=pmp6LimiteFalhaCriticaCd(atacante);
     const passou=!falhaCritica && total>=calculo.cd;
     // V50: uma única atualização reúne gasto de PP e efeito no ALVO.
     // Não aplica penalidades após sucesso, ao cancelar Dice+ ou na CD secundária de BA.
@@ -408,6 +507,10 @@ async function pmp6ResolverAlvoCd(alvoId) {
       }
       duracaoConfusao=tiragem;
     }
+    const danoPendenteCd=calculo.danoDisponivel ? {
+      atacanteId:idAtacante,moveId:estadoAtual.move.id,alvoId:String(alvoId),alvoNome:nomeAlvo,
+      cd:calculo.cd,passou,consumirGema:estado.consumirGema===true,status:'pendente'
+    } : null;
     let ppRestante=estadoAtual.atual,resultadoDebuff=null;
     await OBR.scene.items.updateItems([idAtacante,...(regraDebuff?[alvoId]:[])],itens=>{
       const usuario=itens.find(it=>String(it.id)===idAtacante && pmp6AlvoPokemonValido(it));
@@ -420,6 +523,8 @@ async function pmp6ResolverAlvoCd(alvoId) {
         ppRestante=Math.max(0,Math.trunc(ppAtual)-1);
         usuario.metadata[PMP6_PP]=ppRestante;
       }
+      // Uma nova resolução de CD invalida o dano pendente da CD anterior.
+      usuario.metadata[PMP58_CD_DANO]=danoPendenteCd;
       if(regraDebuff){
         const destino=itens.find(it=>String(it.id)===String(alvoId) && pmp6AlvoPokemonValido(it));
         if(!destino)throw new Error('O Pokémon alvo não está mais disponível; debuff não aplicado.');
@@ -446,13 +551,17 @@ async function pmp6ResolverAlvoCd(alvoId) {
     }
     const extra=segundo!==null?` (desvantagem: ${primeiro} e ${segundo}, menor ${total})`:'';
     const consequencia=calculo.danoDisponivel
-      ? (passou?(calculo.sucessoMetade?'Em sucesso, aplicar metade do dano-base (regra do Move).':'Em sucesso, verifique a descrição do Move.'): 'Em falha, role o dano no botão separado do Move 6.')
+      ? (passou?(calculo.sucessoMetade?'Sucesso: o dano será rolado automaticamente pela METADE.':'Sucesso: o Move não especifica metade; confira a descrição.'): 'Falha: o dano será rolado automaticamente por INTEIRO.')
       : 'Aplique o efeito de sucesso/falha previsto na descrição do Move.';
     const registroDebuff=passou?'✅ Alvo resistiu: nenhum debuff aplicado.'
       :resultadoDebuff ? (resultadoDebuff.detalhes.length?`📉 EFEITOS NO ALVO:\n${resultadoDebuff.detalhes.join('\n')}`:'📉 Nenhum estágio alterado.')
       :regraDebuff?'⚠️ Nenhum efeito automático aplicável à condição atual.':'ℹ️ Efeito especial do Move: consultar descrição.';
-    const resultado=`🎯 ALVO: ${nomeAlvo}\n🛡️ ${calculo.save}: ${formula} → ${total}${extra} (d20 natural ${natural})\nCD ${calculo.cd}: ${falhaCritica?'💥 FALHA CRÍTICA!':passou?'✅ SUCESSO':'❌ FALHA'} · limite crítico 1–${pmp6LimiteFalhaCriticaCd(atacante)}\nPP: ${estadoAtual.ilimitado?'Ilimitado':`${ppRestante}/${estadoAtual.max}`}\n${registroDebuff}\n${formaInfo}\n${consequencia}`;
+    const resultado=`🎯 ALVO: ${nomeAlvo}\n🛡️ ${calculo.save}: ${formula} → ${total}${extra} (d20 natural ${natural})\nCD ${calculo.cd}: ${falhaCritica?'💥 FALHA CRÍTICA!':passou?'✅ SUCESSO':'❌ FALHA'}${cdSemCritico?' · sem crítico (Move de status)':' · limite crítico 1–'+pmp6LimiteFalhaCriticaCd(atacante)}\nPP: ${estadoAtual.ilimitado?'Ilimitado':`${ppRestante}/${estadoAtual.max}`}\n${registroDebuff}\n${formaInfo}\n${consequencia}`;
     let resumo=resultado;
+    if(danoPendenteCd){
+      const automatico=await pmp58RolarDanoCd(idAtacante);
+      resumo+=`\n\n${automatico.texto}`;
+    }
     try {
       await OBR.scene.items.updateItems([idAtacante],itens=>{
         for(const item of itens)if(pmp6AlvoPokemonValido(item))item.metadata[PMP6_ULTIMO_TESTE_CD]=resultado;
@@ -521,7 +630,7 @@ async function pmp6PrepararFerramentaCd(cd) {
   try{return await pmp6MiraRegistroPendente;}
   finally{pmp6MiraRegistroPendente=null;}
 }
-async function pmp6IniciarSelecaoCd(atacante) {
+async function pmp6IniciarSelecaoCd(atacante,config={}) {
   if(pmp51CuraPendente)pmp51CancelarCura('Mira de cura substituída pela CD.');
   if(pmp6CdResolvendo)throw new Error('Aguarde a salvaguarda anterior terminar.');
   if(pmp6CdPendente)pmp6CancelarSelecaoCd('Seleção anterior substituída.');
@@ -539,7 +648,7 @@ async function pmp6IniciarSelecaoCd(atacante) {
     // Preparar o cursor ANTES de armar o alvo evita cancelar a nova seleção
     // pelo onDeactivate do modo antigo durante a troca de CD.
     await pmp6PrepararFerramentaCd(cd);
-    pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd};
+    pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true};
     const ativo=await OBR.tool.getActiveTool();
     if(ativo===PMP6_MIRA_POINTER) {
       const modoAtual=await OBR.tool.getActiveToolMode();
@@ -550,7 +659,7 @@ async function pmp6IniciarSelecaoCd(atacante) {
     }
   }catch(erro){
     console.warn('Mira do Owlbear não ativou automaticamente:',erro);
-    if(!pmp6CdPendente)pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd};
+    if(!pmp6CdPendente)pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true};
     instrucao=`🎯 CD ${cd}: selecione o Ponteiro do Owlbear e clique no Pokémon alvo; ESC ou CANCELAR cancela.`;
   }
   return instrucao;
@@ -5264,14 +5373,20 @@ function normalizarMovimentoBase(valor) { const numero = numeroDecimal(valor);
 if (numero === null) { return null; }
 return Math.max( 0, Math.round(numero * 1000) / 1000 ); }
 function bonusMovimentoPorVelocidade(estagioVelocidade) { return normalizarEstagioBuff( estagioVelocidade, "vel" ) * 1.5; }
-function salvarMovimentoBaseNoToken( token, chave, valorBase ) { const valorSalvar = valorBase === null ? "" : valorBase;
-token.metadata[
-`${PREFIX}/${chave}`
-] = valorSalvar;
-salvamentoMovimentoPendente = salvamentoMovimentoPendente .catch(() => {}) .then(async () => { await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of items) { item.metadata[
-`${PREFIX}/${chave}`
-] = valorSalvar; } } ); });
-return salvamentoMovimentoPendente; }
+function salvarMovimentoBaseNoToken( token, chave, valorBase ) {
+  const valorSalvar = valorBase === null ? "" : valorBase;
+  token.metadata[`${PREFIX}/${chave}`] = valorSalvar;
+  token.metadata[PMP54_MOVIMENTOS_EDITADOS]={...(token.metadata[PMP54_MOVIMENTOS_EDITADOS]||{}),[chave]:true};
+  salvamentoMovimentoPendente = salvamentoMovimentoPendente.catch(() => {}).then(async () => {
+    await OBR.scene.items.updateItems([token.id],items=>{
+      for(const item of items){
+        item.metadata[`${PREFIX}/${chave}`]=valorSalvar;
+        item.metadata[PMP54_MOVIMENTOS_EDITADOS]={...(item.metadata[PMP54_MOVIMENTOS_EDITADOS]||{}),[chave]:true};
+      }
+    });
+  });
+  return salvamentoMovimentoPendente;
+}
 function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMega = {} ) {
   const bonusVelocidade = bonusMovimentoPorVelocidade(estagioVelocidade);
   // Mobilidade acrescenta +3 m ao deslocamento existente em CADA modo,
@@ -10087,14 +10202,18 @@ function htmlPainelHabilidadePokemonPmp(habilidadeSalva, habilidadeMega) {
   const nomeMega = String(habilidadeMega ?? '').trim();
   return `
     <style>
-      #app .pmp6HabControle,#app .pmp6HabFontes{margin:8px 0;padding:9px;border:1px solid #137abd;border-radius:9px;background:#eaf6ff;display:grid;gap:6px;color:#123b59}
-      #app .pmp6HabControle[hidden]{display:none!important}
-      #app .pmp6HabControle small,#app .pmp6HabFontes small{font-size:10px;line-height:1.4}
-      #app .pmp6HabFontes>strong{font-size:10px;font-weight:900}
-      #app .pmp6HabFontesBotoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-      #app .pmp6HabFontesBotoes button,#app #pmp6HabAtivar{min-height:36px!important;padding:5px!important;font-size:10px!important;font-weight:900!important}
-      #app .pmp6HabFontesBotoes button[aria-pressed="true"],#app #pmp6HabAtivar[aria-pressed="true"]{background:#136fbe!important;color:#fff!important;border-color:#0ac0ff!important;box-shadow:0 0 0 2px #15bbf2!important}
-      #app.temaEscuroFicha .pmp6HabControle,#app.temaEscuroFicha .pmp6HabFontes{background:#0a2039!important;color:#f4fbff!important;border-color:#1abaff!important}
+      #app #pokemonHabilidadeDescricao .pmp6HabControle{margin:9px 0 0;padding:7px 0 0;border:0;border-top:1px dashed #ccd8e3;background:transparent;display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap;color:inherit}
+      #app #pokemonHabilidadeDescricao .pmp6HabControle[hidden]{display:none!important}
+      #app #pokemonHabilidadeDescricao .pmp6HabControle small{font-size:10px;line-height:1.4;width:100%}
+      #app #pokemonHabilidadeDescricao .pmp6HabControle button{width:auto!important;min-height:27px!important;padding:3px 9px!important;font-size:10px!important;font-weight:800!important;border-radius:7px!important}
+      #app #pmp6HabAtivar[aria-pressed="true"]{background:#136fbe!important;color:#fff!important;border-color:#0ac0ff!important}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontes{margin:10px 0 0;padding:6px 0 0;border:0;border-top:1px dashed #ccd8e3;background:transparent;color:inherit;font-size:10px}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontes summary{cursor:pointer;font-size:10px;color:inherit}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontes small{display:block;font-size:10px;margin:6px 0}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontesBotoes{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontesBotoes button{width:auto!important;min-height:27px!important;padding:3px 7px!important;font-size:10px!important}
+      #app #pokemonHabilidadeDescricao .pmp6HabFontesBotoes button[aria-pressed="true"]{background:#136fbe!important;color:#fff!important;border-color:#0ac0ff!important}
+      #app.temaEscuroFicha #pokemonHabilidadeDescricao .pmp6HabControle,#app.temaEscuroFicha #pokemonHabilidadeDescricao .pmp6HabFontes{color:#f4fbff!important}
     </style>
     <section class="pokemonDetalhesCompactos pmpHabilidadeBloco" aria-label="Habilidade do Pokémon">
       <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
@@ -10111,6 +10230,11 @@ function htmlPainelHabilidadePokemonPmp(habilidadeSalva, habilidadeMega) {
         font-weight:900!important;white-space:normal;overflow-wrap:anywhere;">
         ${nomeSalvo ? esc(nomeSalvo) + ' ▾' : 'Nenhuma habilidade selecionada'}
       </button>
+      <div id="pokemonHabilidadeDescricao" role="region" hidden
+        style="margin-top:6px;padding:11px;background:#fffafa;border:1px solid #cfaaaa;
+        border-radius:10px;color:#26364b;line-height:1.5;">
+        <strong id="pokemonHabilidadeDescricaoTitulo" style="display:block;margin-bottom:5px;"></strong>
+        <div id="pokemonHabilidadeDescricaoTexto" style="font-size:12px;white-space:pre-line;"></div>
       <div class="pmp6HabControle" id="pmp6HabControle" hidden>
         <button type="button" id="pmp6HabAtivar" data-no-autosave="1" aria-pressed="false">⚡ ATIVAR HABILIDADE</button>
         <small id="pmp6HabOrientacao"></small>
@@ -10127,20 +10251,15 @@ function htmlPainelHabilidadePokemonPmp(habilidadeSalva, habilidadeMega) {
         <button type="button" id="pmp51EletroAlternar" data-no-autosave="1">⚡ ATIVAR CARGA</button>
         <small>Ative após receber dano. A próxima rolagem concluída de dano Elétrico dobra os DADOS e consome a carga. Se expirar antes, desative manualmente.</small>
       </div>
-      <div class="pmp6HabFontes">
-        <strong>AMPLIFICAÇÕES EXTERNAS RECEBIDAS</strong>
-        <small>Confirme manualmente apenas quando houver portador ativo dentro do alcance e, no caso de Battery, aliado.</small>
+      <details class="pmp6HabFontes" id="pmp55FontesRecebidas">
+        <summary>Receber bônus de habilidades de aliados (opcional)</summary>
+        <small>Use apenas quando uma fonte ativa estiver no alcance e, para Battery, for aliada. Isto não ativa a habilidade do portador.</small>
         <div class="pmp6HabFontesBotoes">
           <button type="button" data-pmp6-fonte="Battery" aria-pressed="false">🔋 Battery</button>
           <button type="button" data-pmp6-fonte="Dark Aura" aria-pressed="false">🌑 Dark Aura</button>
           <button type="button" data-pmp6-fonte="Fairy Aura" aria-pressed="false">✨ Fairy Aura</button>
         </div>
-      </div>
-      <div id="pokemonHabilidadeDescricao" role="region" hidden
-        style="margin-top:6px;padding:11px;background:#fffafa;border:1px solid #cfaaaa;
-        border-radius:10px;color:#26364b;line-height:1.5;">
-        <strong id="pokemonHabilidadeDescricaoTitulo" style="display:block;margin-bottom:5px;"></strong>
-        <div id="pokemonHabilidadeDescricaoTexto" style="font-size:12px;white-space:pre-line;"></div>
+      </details>
       </div>
       ${nomeMega ? `
         <div style="margin-top:8px;padding:8px;border:1px dashed #b5691e;border-radius:8px;
@@ -10486,7 +10605,7 @@ function ativarSeletorHabilidadePokemonPmp(token) {
       const disponivel=PMP6_HABILIDADES_MANUAIS.includes(h);
       boxHab.hidden=!disponivel;
       const ativo=disponivel&&pmp6ManualHabilidadeLigada(token,h);
-      btnHab.textContent=ativo?`✅ ${h.toUpperCase()} ATIVA — DESLIGAR`:`⚡ ATIVAR ${h.toUpperCase()}`;
+      btnHab.textContent=ativo?'✅ Ativada · Desativar':'⚡ Ativar habilidade';
       btnHab.setAttribute('aria-pressed',String(ativo));
       btnHab.disabled=ocupadoAmp;
       if(orientacaoHab)orientacaoHab.textContent={
@@ -10494,7 +10613,9 @@ function ativarSeletorHabilidadePokemonPmp(token) {
         Rivalry:'Use contra alvo do mesmo gênero; +1 AMP. Gênero oposto: resolver desvantagem manualmente.',
         Battery:'Ative para disponibilizar +1 AMP a ataques À DISTÂNCIA de aliados próximos; não se beneficia sozinho.',
         'Dark Aura':'Ative para disponibilizar +1 AMP a ataques do tipo SOMBRIO próximos.',
-        'Fairy Aura':'Ative para disponibilizar +1 AMP a ataques do tipo FADA próximos.'
+        'Fairy Aura':'Ative para disponibilizar +1 AMP a ataques do tipo FADA próximos.',
+        'Sheer Force':'Ative para sacrificar o efeito secundário elegível e ganhar +1 AMP nos Moves danosos compatíveis. Desativada: os efeitos secundários continuam normais.',
+        'Flash Fire':'Ative depois de receber um Move de Fogo. Enquanto ativa, aumenta os DADOS dos seus Moves de Fogo em 50% (1 dado: rerrolagem). Desligue ao sair de batalha.'
       }[h]||'';
     }
     const temStance=pmp51EhAegislash(token);
@@ -11330,6 +11451,8 @@ if((dadoVidaPokemonPmp(token) && (!token.metadata[PMP_V23_HP] || hpAutoMostrado?
 ativarRolagemIniciativa(token);
 ativarCalculadoraHp();
 ativarMovimentacaoComVelocidade(token, estagioVelocidade, megaAtivaStatus ? megaDistribuicaoStatus.movimentos : {});
+// Repara imediatamente as fichas antigas com velocidades zeradas, mantendo edições explícitas.
+void pmp54CorrigirMovimentosSalvos(token);
 document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
  : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
 const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
@@ -11850,6 +11973,17 @@ function pmp6FormulaAcertoCritico(token,bonus){
   const b=Number(bonus)||0;
   return `1d20cs>${pmp6LimiteCriticoAtaque(token)}cf<1${b>=0?'+':''}${b}`;
 }
+// Moves de status/salvaguarda sem dados de dano (Toxic, Scary Face etc.)
+// não têm crítico. Somente a soma numérica decide a CD.
+function pmp55CdSemCritico(move,nivel){
+  return pmp6TipoExecucao(move)==='cd' && !pmp6TemDadosDano(move,nivel);
+}
+function pmp55FormulaSalvaguarda(token,move,bonus){
+  const b=Number(bonus)||0;
+  return pmp55CdSemCritico(move,nivelPokemonPmp(token))
+    ? `1d20${b>=0?'+':''}${b}`
+    : pmp6FormulaSalvaguardaCritica(token,b);
+}
 function pmp6FormulaSalvaguardaCritica(atacante,bonus){
   const b=Number(bonus)||0;
   return `1d20cf<${pmp6LimiteFalhaCriticaCd(atacante)}cs>20${b>=0?'+':''}${b}`;
@@ -12168,7 +12302,7 @@ function pmp6TemDadosDano(move,nivel=1) {
 }
 function pmp6SucessoMetade(move) {
   const t=String(move?.descricao||'').toLowerCase();
-  return /metade (?:do |desse |deste )?dano|metade disso|metade do que sofreu|metade dessa quantidade|metade em (?:um |caso de )?sucesso/.test(t);
+  return /metade (?:do |desse |deste )?dano|metade disso|metade do que sofreu|metade dessa quantidade|metade em (?:um |caso de )?sucesso|(?:a )?metade (?:do |desse )?valor|(?:a )?metade no sucesso|metade em (?:uma )?defesa bem-sucedida/.test(t);
 }
 function pmp6RotuloCategoria(move,nivel=1) {
   const modo=pmp6TipoExecucao(move);
@@ -12176,11 +12310,19 @@ function pmp6RotuloCategoria(move,nivel=1) {
   const efeito=pmp6TemDadosDano(move,nivel)?' · dano':pmp6EhCura(move)?' · cura':(move.salvaguarda?' · condição':' · efeito');
   return `${tipo}${move.ataque===true&&move.salvaguarda?' + CD secundária':''}${efeito}`;
 }
-// O cálculo de CD usa a base gravada no JSON. Quando a fonte só menciona
-// "sua CD de Move", a base padrão de 8 é usada, sem alterar outras regras.
+// V57 — Corrige CD de Move de acordo com o PokédexPMP.
+// Nos 103 Moves com CD explícita no catálogo ("17 + MOVE", "15 + MOVE" etc.),
+// o modificador MOVE NÃO recebe outra proficiência. Ex.: Scary Face
+// nível 9: 17 + modificador 1 = CD 18 (não 22).
+// Só a CD geral, sem cdBase explícito, utiliza 8 + modificador + proficiência.
 function pmp6CdBase(move) {
   const valor=move?.cdBase;
   return valor!==undefined&&valor!==null&&Number.isFinite(Number(valor)) ? Number(valor) : 8;
+}
+function pmp6CdDoMove(move,modificadorMove,proficiencia) {
+  const valor=move?.cdBase;
+  const baseExplicita=valor!==undefined&&valor!==null&&Number.isFinite(Number(valor));
+  return pmp6CdBase(move)+Number(modificadorMove||0)+(baseExplicita?0:Number(proficiencia||0));
 }
 const PMP6_MOVES_INDICE = new Map(PMP6_MOVES.map(m=>[m.id,m]));
 const PMP6_BUSCA = PMP6_MOVES.map(m=>normalizarBuscaMovePmp(`${m.id} ${m.nome} ${m.tipo}`));
@@ -12280,7 +12422,12 @@ function pmp6TipoEfetivo(move,habilidade,token=null) {
     if(placa)return placa;
   }
   if (habilidade==='Normalize' && !['Hidden Power','Judgment','Multi-Attack','Natural Gift','Revelation Dance','Struggle','Techno Blast','Weather Ball'].includes(move.id)) return 'Normal';
-  if (move.tipo==='Normal' && PMP6_CONVERSOES[habilidade]) return PMP6_CONVERSOES[habilidade];
+  // V56: estas habilidades convertem apenas Moves Normais de ATAQUE/DANO.
+  // Nunca converter Growl, Swords Dance, Baton Pass e outros efeitos de suporte.
+  // A tipagem resultante será usada no STAB, itens, orbes e apresentação do Move.
+  const moveDanoso=move?.ataque===true || pmp6TemDadosDano(move,nivelPokemonPmp(token));
+  if(move.tipo==='Normal' && moveDanoso && PMP6_CONVERSOES[habilidade])
+    return PMP6_CONVERSOES[habilidade];
   return move.tipo;
 }
 // V37: o Move 6 usa os MESMOS quatro botões de talento dos Moves antigos.
@@ -12306,7 +12453,7 @@ function pmp6CalculoSemDano(token,move) {
   const mod=selecionado ? selecionado.mod+selecionado.ajuste : 0;
   const temCD=!!move?.salvaguarda;
   const modo=pmp6TipoExecucao(move);
-  const cd=temCD&&selecionado ? pmp6CdBase(move)+mod+pb : null;
+  const cd=temCD&&selecionado ? pmp6CdDoMove(move,mod,pb) : null;
   const ba=selecionado ? mod+pb+normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres') : null;
   const dadosCura=pmp6EhCura(move)?pmp6NivelDano(move,nivelPokemonPmp(token)):null;
   const curar=dadosCura && selecionado
@@ -12357,7 +12504,7 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   const itensBonusProf=[];
   let pontos=0,bonusFixo=0,modificadorAcerto=escolhido.mod+escolhido.ajuste+pb+precisao;
   // Precisão não altera CD; somente BA. Um ajuste de Move Power, sim.
-  let cd=pmp6CdBase(move)+escolhido.mod+escolhido.ajuste+pb;
+  let cd=pmp6CdDoMove(move,escolhido.mod+escolhido.ajuste,pb);
   // Mestre à Distância permite -5 também na CD (texto oficial do talento).
   // Nesse caso +10 só vale contra quem FALHOU na salvaguarda.
   const mestreCorpo=corpo&&modo==='ba'&&pmp6TalentoAtivo(token,'mestre-corpo');
@@ -12450,12 +12597,14 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   if(PMP6_ITENS_ESTAGIO_CONDICIONAL[item])notas.push(`${item}: ${PMP6_ITENS_ESTAGIO_CONDICIONAL[item]}. Ative o estágio no painel de buffs depois de cumprir a condição; não ativar automaticamente por equipar.`);
   if(PMP6_ITENS_CRITICO.includes(item))notas.push(`${item}: altera a margem crítica do Move. A faixa efetiva de CRIT é calculada e sinalizada ao Dice+ na jogada de d20 (incluindo falha crítica na CD).`);
   if(item==='Loaded Dice')notas.push('Loaded Dice: garante no mínimo 4 acertos nos Moves de múltiplos golpes. Cada golpe deve ser resolvido conforme a descrição; a quantidade de acertos ainda requer controle manual.');
-  const sheerForceAtivo=habilidade==='Sheer Force'&&pmp6SheerForceElegivel(move)
-    &&!(move.id==='Force Palm'&&!corpo);
+  const sheerForceAtivo=habilidade==='Sheer Force'&&pmp6ManualHabilidadeLigada(token,'Sheer Force')
+    &&pmp6SheerForceElegivel(move)&&!(move.id==='Force Palm'&&!corpo);
   if(sheerForceAtivo){
     add(1,'Sheer Force');
     notas.push('Sheer Force ATIVA: o efeito secundário negativo deste Move foi sacrificado. Não aplique debuff, queda de status ou CD exclusiva desse efeito.');
-  }else if(habilidade==='Sheer Force')notas.push('Sheer Force não se aplica: este Move não apresenta debuff secundário elegível na lista verificada do PokédexPMP.');
+  }else if(habilidade==='Sheer Force')notas.push(pmp6ManualHabilidadeLigada(token,'Sheer Force')
+    ? 'Sheer Force: Move sem efeito secundário elegível; bônus não aplicado.'
+    : 'Sheer Force DESLIGADA: efeito secundário preservado; +1 AMP não aplicado. Ative o botão na ficha para usar.');
   if(habilidade==='Analytic'){
     if(configUso.ultimoAnalytic===true)add(1,'Analytic');
     else notas.push('Analytic: somente se o Pokémon for o último entre os participantes ativos do contador de iniciativa.');
@@ -12484,7 +12633,14 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   if(habilidade==='Iron Fist'&&(pmp6EhSoco(move)||move.id==='Sky Uppercut'))add(1,'Iron Fist');
   if(habilidade==='Tough Claws'&&corpo)add(1,'Tough Claws');
   if(habilidade==='Reckless'&&(/recuo/i.test(move.descricao||'')||['Axe Kick','High Jump Kick','Jump Kick','Supercell Slam'].includes(move.id)))add(1,'Reckless');
-  if((habilidade==='Normalize'&&tipo==='Normal') || (PMP6_CONVERSOES[habilidade] && move.tipo==='Normal')) add(1,habilidade);
+  // V56: +1 AMP somente quando a conversão corresponde de fato ao Move.
+  // Não somar o bônus a Moves de suporte ou de tipos que não foram convertidos.
+  const convertidoPorHabilidade=move.tipo==='Normal'&&PMP6_CONVERSOES[habilidade]===tipo;
+  if(habilidade==='Normalize'&&tipo==='Normal')add(1,'Normalize');
+  else if(convertidoPorHabilidade){
+    add(1,habilidade);
+    notas.push(`${habilidade}: Move Normal convertido para ${PMP_TIPOS_PTBR[tipo]||tipo}; +1 AMP. STAB e itens consideram o NOVO tipo.`);
+  }
   if(['Huge Power','Pure Power'].includes(habilidade)&&corpo){bonusFixo+=2*pb;notas.push(`${habilidade}: dano fixo +${2*pb}`);}
   if(habilidade==='Hustle'&&corpo){modificadorAcerto-=2;bonusFixo+=pb;notas.push('Hustle: BA −2 e dano fixo +Proficiência.');}
   const comStatus=['queimado','envenenado','gravemente-envenenado','paralisado','congelado','dormindo'].some(k=>
@@ -12517,6 +12673,12 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   if(habilidade==='Mega Launcher'&&/aura|pulse/i.test(move.id))adicionarMetade('Mega Launcher');
   const diretoTipo={Steelworker:'Steel',Transistor:'Electric',"Dragon's Maw":'Dragon','Fire Mane':'Fire','Rocky Payload':'Rock'};
   if(diretoTipo[habilidade]===tipo)adicionarMetade(habilidade);
+  if(habilidade==='Flash Fire'){
+    if(pmp6ManualHabilidadeLigada(token,'Flash Fire')){
+      if(tipo==='Fire')adicionarMetade('Flash Fire');
+      else notas.push('Flash Fire ativa, mas o Move não é de Fogo; não aumenta o dano.');
+    }else notas.push('Flash Fire DESLIGADA: ative na área da Habilidade após receber um golpe de Fogo.');
+  }
   if(habilidade==='Mega Sol'&&tipo==='Fire')adicionarMetade('Mega Sol');
   if(habilidade==='Mega Sol'&&tipo==='Water'){
     if(quantidade===1)desvantagemExtra=true;
@@ -12528,7 +12690,6 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   if(move.id==='Acrobatics'&&!item){quantidade*=2;notas.push('Acrobatics: dados dobrados por estar sem item.');}
   // Condicionais de alvo/clima/cargas não são ativados por suposição:
   const condHabs={
-    'Flash Fire':'Requer ter sido ativado previamente por ataque de Fogo.',
     'Wind Power':'Requer carga elétrica ativa; consumida após o Move.',
     'Solar Power':'Requer luz solar intensa.',
     'Plus':'Requer aliado em campo com Plus ou Minus.',
@@ -12765,7 +12926,10 @@ function ativarMove6Pmp(token) {
   const bloquear=valor=>{
     ocupado=valor;
     q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);
-    q('pmp6RolarDano').disabled=valor||!atual.move||!pmp6TemDadosDano(atual.move,nivelPokemonPmp(token));
+    const cdDireta=pmp6TipoExecucao(atual.move)==='cd';
+    const estadoDanoCd=cdDireta?pmp58ContextoDanoCd(token,atual.move):null;
+    q('pmp6RolarDano').disabled=valor||!atual.move||!pmp6TemDadosDano(atual.move,nivelPokemonPmp(token))
+      ||(cdDireta&&estadoDanoCd?.status!=='pendente');
     q('pmp6RolarCura').disabled=valor||!atual.move||!pmp6EhCura(atual.move);
     q('pmp6RolarExtras').disabled=valor||!atual.move;
   };
@@ -12815,22 +12979,31 @@ function ativarMove6Pmp(token) {
     painelTalentos.textContent=info?.talentosAplicados.join('\n')||'';
     q('pmp6RotuloAtaque').textContent=cd?'CD AUTOMÁTICA':suporte?'USO SEM TESTE':direto?'ACERTO DIRETO':'BA AUTOMÁTICO';
     q('pmp6RolarBA').textContent=cd?'🎯 USAR CD • ESCOLHER ALVO':suporte?'✨ USAR MOVE (−1 PP)':direto?'⚡ USAR MOVE (−1 PP)':(info?.disputador?'🎲 ROLAR ACERTO (VANT)':'🎲 ROLAR ACERTO');
-    q('pmp6BA').textContent=cd?`CD ${info?.cd??'consultar descrição'} · ${m.salvaguarda} (${info?.save||'—'}) · CRIT CD 1–${pmp6LimiteFalhaCriticaCd(token)}`
+    q('pmp6BA').textContent=cd?`CD ${info?.cd??'consultar descrição'} · ${m.salvaguarda} (${info?.save||'—'}) · ${pmp55CdSemCritico(m,nivelPokemonPmp(token))?'sem crítico':`CRIT CD 1–${pmp6LimiteFalhaCriticaCd(token)}`}`
       :suporte?'SEM ROLAGEM':direto?'ACERTO GARANTIDO'
-      :(Number.isFinite(info?.ba)?`${pmp6FormulaAcertoCritico(token,info.ba)} · CRIT ${pmp6LimiteCriticoAtaque(token)}–20`:'Ver descrição');
-    q('pmp6Tipo').textContent=info?`TIPO: ${PMP_TIPOS_PTBR[info.tipo]||info.tipo} · Lv ${nivelPokemonPmp(token)}`:'Tipo indefinido';
+      :(Number.isFinite(info?.ba)?`Acerto ${m.id}`:'Ver descrição');
+    const nomeTipo=PMP_TIPOS_PTBR[info?.tipo]||info?.tipo;
+    const tipoAlterado=info&&m.tipo!==info.tipo;
+    const origem=PMP_TIPOS_PTBR[m.tipo]||m.tipo;
+    const origemAlteracao=(PMP6_CONVERSOES[info?.habilidade]===info?.tipo||info?.habilidade==='Normalize')
+      ? info.habilidade : m.id==='Judgment'?'Arceus Plate':'efeito especial';
+    q('pmp6Tipo').textContent=info
+      ? `TIPO: ${nomeTipo}${tipoAlterado?` (antes ${origem} · ${origemAlteracao})`:''} · Lv ${nivelPokemonPmp(token)}`
+      : 'Tipo indefinido';
     q('pmp6PP').textContent=`PP ${atual.atual}/${atual.max}`;
     q('pmp6Dano').textContent=info?.danoDisponivel?`${info.formula}${info.bonusMestreCDFalha?' · +10 se falhar na CD':''}`
       :info?.curaDados?info.formulaCura||'Cura na descrição':'SEM DADOS DE DANO';
     q('pmp6RotuloEfeito').textContent=info?.curaDados?'CURA (ROLAGEM SEPARADA)':info?.danoDisponivel?'DANO AUTOMÁTICO':'EFEITO / DESCRIÇÃO';
-    q('pmp6RolarDano').hidden=!info?.danoDisponivel;
+    const danoCdAtual=cd?pmp58ContextoDanoCd(token,m):null;
+    q('pmp6RolarDano').hidden=!info?.danoDisponivel||(cd&&danoCdAtual?.status==='concluido');
+    q('pmp6RolarDano').textContent=cd?(danoCdAtual?.status==='pendente'?'🎲 TENTAR DANO DA CD':'🎯 USE CD PARA ROLAR DANO'):'🎲 ROLAR DANO';
     q('pmp6RolarCura').hidden=!info?.curaDados;
     const guia=q('pmp6GuiaUso');
     guia.hidden=!!info?.danoDisponivel && !m.salvaguarda && !info?.sheerForceAtivo;
     const acoes=[];
     if(suporte)acoes.push('✨ Este Move não exige BA ou CD para ser utilizado. Clique em USAR MOVE para gastar o PP e consulte a descrição para resolver o efeito.');
     if(direto)acoes.push('⚡ O acerto é automático segundo o catálogo. Use o Move, depois role os dados de dano. Confira as condições de alcance e alvo.');
-    if(cd)acoes.push(`🛡️ O alvo testa ${info.save} contra CD ${info.cd??'definida na descrição'}. O Move não faz o teste no lugar do alvo.`);
+    if(cd)acoes.push(`🛡️ O alvo testa ${info.save} contra CD ${info.cd??'definida na descrição'}. Ao concluir a salvaguarda, o plugin rola o dano automaticamente: completo na falha e metade no sucesso quando a descrição determina.`);
     if(cd&&PMP6_DEBUFFS_CD[m.id])acoes.push('📉 V50: se o Pokémon escolhido falhar na CD e a condição específica do Move for cumprida, a penalidade é aplicada automaticamente nos Buffs/Debuffs do ALVO (limite ±6).');
     if(m.ataque===true&&m.salvaguarda&&!info?.sheerForceAtivo)acoes.push(`🛡️ CD secundária: ${info.save} contra CD ${info.cd??'definida na descrição'}. Confira quando ela se aplica na descrição (p.ex., após acertar).`);
     if(info?.sheerForceAtivo)acoes.push('⚡ Sheer Force: dano amplificado; não aplique condições nem reduções de status secundárias.');
@@ -12914,7 +13087,7 @@ function ativarMove6Pmp(token) {
       const max=m.pp==='Ilimitado'?'Ilimitado':Math.max(0,Number(m.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0));
       if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();
       if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();
-      await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP6_ID]:m.id,[PMP6_PP]:atual.id===m.id?atual.atual:max,[PMP6_PPMAX]:max,
+      await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP58_CD_DANO]:null,[PMP6_ID]:m.id,[PMP6_PP]:atual.id===m.id?atual.atual:max,[PMP6_PPMAX]:max,
         [PMP6_MODALIDADE]:atual.id===m.id?token.metadata?.[PMP6_MODALIDADE]||'corpo':'corpo'});
       fechar();informar(`${m.id} selecionado · ${pmp6RotuloCategoria(m,nivelPokemonPmp(token))}. ${pmp6TemDadosDano(m,nivelPokemonPmp(token))?'Dano calculável.':'O Move não exige dano direto; leia as condições do efeito.'}`);
     }catch(err){alert(err?.message||String(err));}finally{bloquear(false);renderizar();}
@@ -12933,7 +13106,7 @@ function ativarMove6Pmp(token) {
   });
   q('pmp6Remover').addEventListener('click',async()=>{
     if(ocupado)return;bloquear(true);
-    try{if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP6_ID]:'',[PMP6_PP]:0,[PMP6_PPMAX]:0,[PMP6_MODALIDADE]:'corpo'});fechar();informar('Move experimental removido.');}
+    try{if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP58_CD_DANO]:null,[PMP6_ID]:'',[PMP6_PP]:0,[PMP6_PPMAX]:0,[PMP6_MODALIDADE]:'corpo'});fechar();informar('Move experimental removido.');}
     catch(err){alert(err.message||String(err));}finally{bloquear(false);renderizar();}
   });
   q('pmp6RolarBA').addEventListener('click',async()=>{
@@ -12949,17 +13122,17 @@ function ativarMove6Pmp(token) {
         const limiteCritico=pmp6LimiteCriticoAtaque(token);
         let textoAcerto='';
         if(c.disputador){
-          const primeira=await rolarNoDicePlusComResultado(formula,atual.move.id,'Move 6 · Disputador 1/2');
+          const primeira=await rolarNoDicePlusComResultado(formula,`Acerto ${atual.move.id}`,'Vantagem 1/2');
           if(primeira===null){informar('1ª rolagem não concluída; PP preservado.');return;}
-          const segunda=await rolarNoDicePlusComResultado(formula,atual.move.id,'Move 6 · Disputador 2/2');
+          const segunda=await rolarNoDicePlusComResultado(formula,`Acerto ${atual.move.id}`,'Vantagem 2/2');
           if(segunda===null){informar('2ª rolagem não concluída; PP preservado.');return;}
           const maior=Math.max(primeira,segunda),natural=maior-c.ba;
-          textoAcerto=`${natural>=limiteCritico?'🌟 CRÍTICO!':'🎲'} Disputador — ${formula}: ${primeira} e ${segunda}. Maior ${maior} (d20 natural ${natural}). Margem ${limiteCritico}–20.`;
+          textoAcerto=`${natural>=limiteCritico?'🌟 CRÍTICO!':'🎯'} Acerto ${atual.move.id} (vantagem): ${primeira} / ${segunda} → ${maior} (d20 natural ${natural}; CRIT ${limiteCritico}–20).`;
         }else{
-          const total=await rolarNoDicePlusComResultado(formula,atual.move.id,'Move 6 · BA crítico');
+          const total=await rolarNoDicePlusComResultado(formula,`Acerto ${atual.move.id}`);
           if(total===null){informar('Rolagem não concluída; PP preservado.');return;}
           const natural=total-c.ba;
-          textoAcerto=`${natural>=limiteCritico?'🌟 CRÍTICO!':'🎲'} BA ${formula} → ${total} (d20 natural ${natural}; CRIT ${limiteCritico}–20).`;
+          textoAcerto=`${natural>=limiteCritico?'🌟 CRÍTICO!':'🎯'} Acerto ${atual.move.id}: ${total} (d20 natural ${natural}; CRIT ${limiteCritico}–20).`;
         }
         if(!atual.ilimitado)await salvar({[PMP6_PP]:atual.atual-1});
         const formaInfo=await pmp51StanceAposMove(token,atual.move);
@@ -12968,7 +13141,7 @@ function ativarMove6Pmp(token) {
         // CD primária: primeiro apontar no mapa e rolar a salvaguarda DO ALVO.
         // Cancelamentos, alvo inválido ou falha do Dice+ preservam o PP.
         if(c.modo==='cd'){
-          const texto=await pmp6IniciarSelecaoCd(token);
+          const texto=await pmp6IniciarSelecaoCd(token,{consumirGema:gemaArmada});
           informar(texto);
           return;
         }
@@ -12996,6 +13169,11 @@ function ativarMove6Pmp(token) {
       Object.assign(token.metadata,novo.metadata);atual=pmp6Estado(token);
       if(!atual.move)throw new Error('Selecione primeiro um Move.');
       if(!pmp6TemDadosDano(atual.move,nivelPokemonPmp(token)))throw new Error('Este Move não possui dados de dano; use o botão correto ou siga a descrição.');
+      if(pmp6TipoExecucao(atual.move)==='cd'){
+        const resultado=await pmp58RolarDanoCd(token.id);
+        informar(resultado.texto);
+        return;
+      }
       const contextoAtual=await pmp6ContextoDeCena(token.id);
       contextoCena=contextoAtual;
       const c=pmp6BonusDeDano(token,atual.move,{consumirGema:gemaArmada,...contextoAtual});if(!c)throw new Error('Não foi possível calcular o dano.');
@@ -17414,24 +17592,70 @@ const PMP53_CHAVES_MOVIMENTOS = Object.freeze([
   "movimento-natacao", "movimento-escavacao", "movimento-flutuacao"
 ]);
 const PMP53_MOVIMENTOS_ESPECIES = Object.freeze({"Bulbasaur":[9,null,null,null,null,null],"Ivysaur":[9,null,null,null,null,null],"Venusaur":[9,null,null,null,null,null],"Charmander":[9,null,null,null,null,null],"Charmeleon":[9,null,null,null,null,null],"Charizard":[9,null,10.5,null,null,null],"Squirtle":[9,null,null,6,null,null],"Wartortle":[9,null,null,9,null,null],"Blastoise":[9,null,null,9,null,null],"Caterpie":[6,6,null,null,null,null],"Metapod":[1.5,null,null,null,null,null],"Butterfree":[9,9,9,null,null,null],"Weedle":[6,6,null,null,null,null],"Kakuna":[1.5,null,null,null,null,null],"Beedrill":[9,9,9,null,null,null],"Pidgey":[6,null,7.5,null,null,null],"Pidgeotto":[6,null,9,null,null,null],"Pidgeot":[9,null,12,null,null,null],"Rattata":[9,9,null,null,null,null],"Raticate":[9,6,null,null,null,null],"Spearow":[3,null,7.5,null,null,null],"Fearow":[4.5,null,10.5,null,null,null],"Ekans":[9,null,null,null,null,null],"Arbok":[9,null,null,null,null,null],"Pikachu":[9,null,null,null,null,null],"Raichu":[10.5,null,null,null,null,null],"Sandshrew":[6,null,null,null,4.5,null],"Sandslash":[9,7.5,null,null,7.5,null],"Nidoran Femea":[6,null,null,null,null,null],"Nidorina":[9,null,null,null,null,null],"Nidoqueen":[9,null,null,null,null,null],"Nidoran Macho":[6,null,null,null,null,null],"Nidorino":[9,null,null,null,null,null],"Nidoking":[9,null,null,null,null,null],"Clefairy":[9,null,7.5,null,null,null],"Clefable":[9,null,null,null,null,null],"Vulpix":[9,null,null,null,null,null],"Ninetales":[9,null,null,null,null,null],"Jigglypuff":[7.5,null,6,null,null,null],"Wigglytuff":[9,null,6,null,null,null],"Zubat":[1.5,null,7.5,null,null,null],"Golbat":[3,null,9,null,null,null],"Oddish":[6,null,null,null,null,null],"Gloom":[6,null,null,null,null,null],"Vileplume":[9,null,null,null,null,null],"Paras":[6,null,null,null,null,null],"Parasect":[9,null,null,null,null,null],"Venonat":[6,null,null,null,null,null],"Venomoth":[3,null,9,null,null,null],"Diglett":[6,null,null,null,6,null],"Dugtrio":[9,null,null,null,9,null],"Meowth":[9,9,null,null,null,null],"Persian":[10.5,null,null,null,null,null],"Psyduck":[6,null,null,7.5,null,null],"Golduck":[9,null,null,9,null,null],"Mankey":[6,6,null,null,null,null],"Primeape":[9,9,null,null,null,null],"Growlithe":[7.5,null,null,null,null,null],"Arcanine":[10.5,null,null,null,null,null],"Poliwag":[6,null,null,7.5,null,null],"Poliwhirl":[7.5,null,null,9,null,null],"Poliwrath":[9,null,null,9,null,null],"Abra":[6,null,6,null,null,null],"Kadabra":[9,null,9,null,null,null],"Alakazam":[9,null,9,null,null,null],"Machop":[7.5,null,null,null,null,null],"Machoke":[9,null,null,null,null,null],"Machamp":[9,null,null,null,null,null],"Bellsprout":[6,null,null,null,null,null],"Weepinbell":[9,null,null,null,null,null],"Victreebel":[9,null,null,null,null,null],"Tentacool":[1.5,null,null,9,null,null],"Tentacruel":[6,null,null,10.5,null,null],"Geodude":[6,null,null,null,null,null],"Graveler":[7.5,null,null,null,null,null],"Golem":[9,null,null,null,null,null],"Ponyta":[9,null,null,null,null,null],"Rapidash":[12,null,null,null,null,null],"Slowpoke":[4.5,null,null,7.5,null,null],"Slowbro":[null,null,null,9,null,null],"Magnemite":[null,null,6,null,null,null],"Magneton":[null,null,9,null,null,null],"Farfetch'd":[7.5,null,9,null,null,null],"Farfetchd":[7.5,null,9,null,null,null],"Doduo":[10.5,null,null,null,null,null],"Dodrio":[12,null,null,null,null,null],"Seel":[3,null,null,9,null,null],"Dewgong":[4.5,null,null,12,null,null],"Grimer":[4.5,null,null,null,null,null],"Muk":[6,null,null,null,null,null],"Shellder":[1.5,null,null,4.5,null,null],"Cloyster":[1.5,null,null,9,null,null],"Gastly":[null,null,7.5,null,null,null],"Haunter":[null,null,9,null,null,null],"Gengar":[10.5,null,10.5,null,null,null],"Onix":[7.5,null,null,null,7.5,null],"Drowzee":[7.5,null,null,null,null,null],"Hypno":[9,null,null,null,null,null],"Krabby":[9,null,null,6,null,null],"Kingler":[9,null,null,9,null,null],"Voltorb":[7.5,null,null,null,null,null],"Electrode":[12,null,null,null,null,null],"Exeggcute":[6,null,null,null,null,null],"Exeggutor":[9,null,null,null,null,null],"Cubone":[9,null,null,null,null,null],"Marowak":[9,null,null,null,null,null],"Hitmonlee":[9,null,null,null,null,null],"Hitmonchan":[9,null,null,null,null,null],"Lickitung":[9,null,null,null,null,null],"Koffing":[null,null,6,null,null,null],"Weezing":[null,null,9,null,null,null],"Rhyhorn":[9,null,null,null,null,null],"Rhydon":[12,null,null,null,null,null],"Chansey":[9,null,null,null,null,null],"Tangela":[9,null,null,null,null,null],"Kangaskhan":[9,null,null,null,null,null],"Horsea":[1.5,null,null,9,null,null],"Seadra":[1.5,null,null,10.5,null,null],"Goldeen":[1.5,null,null,9,null,null],"Seaking":[1.5,null,null,10.5,null,null],"Staryu":[6,null,null,9,null,null],"Starmie":[9,null,null,12,null,null],"Mr. Mime":[9,null,null,null,null,null],"Scyther":[9,null,10.5,null,null,null],"Jynx":[9,null,null,null,null,null],"Electabuzz":[9,null,null,null,null,null],"Magmar":[9,null,null,null,null,null],"Pinsir":[9,9,null,null,null,null],"Tauros":[9,null,null,null,null,null],"Magikarp":[1.5,null,null,7.5,null,null],"Gyarados":[9,null,9,12,null,null],"Lapras":[3,null,null,15,null,null],"Ditto":[6,null,null,null,null,null],"Eevee":[9,null,null,null,null,null],"Vaporeon":[10.5,null,null,12,null,null],"Jolteon":[13.5,null,null,null,null,null],"Flareon":[12,null,null,null,null,null],"Porygon":[6,null,6,null,null,null],"Omanyte":[4.5,null,null,7.5,null,null],"Omastar":[6,null,null,9,null,null],"Kabuto":[4.5,null,null,7.5,null,null],"Kabutops":[9,null,null,9,null,null],"Aerodactyl":[6,null,12,null,null,null],"Snorlax":[6,null,null,null,null,null],"Articuno":[6,null,18,null,null,null],"Zapdos":[null,null,null,null,null,null],"Moltres":[6,null,18,null,null,null],"Dratini":[9,null,null,9,null,null],"Dragonair":[9,null,9,9,null,null],"Dragonite":[9,null,12,null,null,null],"Mewtwo":[9,null,12,null,null,null],"Mew":[6,null,15,null,null,null],"Chikorita":[9,null,null,null,null,null],"Bayleef":[9,null,null,null,null,null],"Meganium":[9,null,null,null,null,null],"Cyndaquil":[9,null,null,null,null,null],"Quilava":[9,null,null,null,null,null],"Typhlosion":[9,null,null,null,null,null],"Totodile":[9,null,null,6,null,null],"Croconaw":[9,null,null,7.5,null,null],"Feraligatr":[9,null,null,9,null,null],"Sentret":[9,9,null,null,null,null],"Furret":[10.5,10.5,null,null,null,null],"Hoothoot":[4.5,null,7.5,null,null,null],"Noctowl":[6,null,9,null,null,null],"Ledyba":[7.5,7.5,7.5,null,null,null],"Ledian":[9,9,9,null,null,null],"Spinarak":[6,6,null,null,null,null],"Ariados":[9,10.5,null,null,null,null],"Crobat":[4.5,null,12,null,null,null],"Chinchou":[1.5,null,null,6,null,null],"Lanturn":[1.5,null,null,9,null,null],"Pichu":[7.5,null,null,null,null,null],"Cleffa":[7.5,null,null,null,null,null],"Igglybuff":[6,null,6,null,null,null],"Togepi":[7.5,null,null,null,null,null],"Togetic":[9,null,9,null,null,null],"Natu":[6,null,null,null,null,null],"Xatu":[9,null,9,null,null,null],"Mareep":[7.5,null,null,null,null,null],"Flaaffy":[9,null,null,null,null,null],"Ampharos":[9,null,null,null,null,null],"Bellossom":[9,null,null,null,null,null],"Marill":[7.5,null,null,7.5,null,null],"Azumarill":[9,null,null,9,null,null],"Sudowoodo":[9,null,null,null,null,null],"Politoed":[9,null,null,9,null,null],"Hoppip":[6,null,6,null,null,null],"Skiploom":[7.5,null,7.5,null,null,null],"Jumpluff":[9,null,9,null,null,null],"Aipom":[9,9,null,null,null,null],"Sunkern":[3,null,null,null,null,null],"Sunflora":[7.5,null,null,null,null,null],"Yanma":[4.5,null,12,null,null,null],"Wooper":[6,null,null,6,null,null],"Quagsire":[9,null,null,9,null,null],"Espeon":[12,null,null,null,null,null],"Umbreon":[12,null,null,null,null,null],"Murkrow":[6,null,9,null,null,null],"Slowking":[9,null,null,9,null,null],"Misdreavus":[null,null,9,null,null,null],"Unown":[null,null,9,null,null,null],"Wobbuffet":[9,null,null,null,null,null],"Girafarig":[9,null,null,null,null,null],"Pineco":[3,null,null,null,null,null],"Forretress":[6,null,null,null,null,null],"Dunsparce":[9,null,3,null,6,null],"Gligar":[9,7.5,9,null,null,null],"Steelix":[9,null,null,null,9,null],"Snubbull":[9,null,null,null,null,null],"Granbull":[10.5,null,null,null,null,null],"Qwilfish":[1.5,null,null,9,null,null],"Scizor":[9,null,9,null,null,null],"Shuckle":[3,null,null,null,null,null],"Heracross":[9,9,6,null,null,null],"Sneasel":[9,9,null,null,null,null],"Teddiursa":[7.5,null,null,null,null,null],"Ursaring":[9,7.5,null,null,null,null],"Slugma":[6,6,null,null,null,null],"Magcargo":[7.5,7.5,null,null,null,null],"Swinub":[6,null,null,null,null,null],"Piloswine":[9,null,null,null,null,null],"Corsola":[4.5,null,null,7.5,null,null],"Remoraid":[1.5,null,null,9,null,null],"Octillery":[9,null,null,9,null,null],"Delibird":[9,null,7.5,null,null,null],"Mantine":[1.5,null,9,9,null,null],"Skarmory":[9,null,10.5,null,null,null],"Houndour":[9,null,null,null,null,null],"Houndoom":[10.5,null,null,null,null,null],"Kingdra":[3,null,null,12,null,null],"Phanpy":[6,null,null,null,null,null],"Donphan":[9,null,null,null,null,null],"Porygon2":[9,null,9,null,null,null],"Stantler":[10.5,null,null,null,null,null],"Smeargle":[9,null,null,null,null,null],"Tyrogue":[7.5,null,null,null,null,null],"Hitmontop":[9,null,null,null,null,null],"Smoochum":[7.5,null,null,null,null,null],"Elekid":[7.5,null,null,null,null,null],"Magby":[7.5,null,null,null,null,null],"Miltank":[9,null,null,null,null,null],"Blissey":[9,null,null,null,null,null],"Raikou":[15,null,null,null,null,null],"Entei":[15,null,null,null,null,null],"Suicune":[15,null,null,15,null,null],"Larvitar":[6,null,null,null,null,null],"Pupitar":[9,null,null,null,null,null],"Tyranitar":[9,null,null,null,null,null],"Lugia":[9,null,18,18,null,null],"Ho-oh":[9,null,18,null,null,null],"Celebi":[9,null,9,null,null,null],"Treecko":[9,9,null,null,null,null],"Grovyle":[9,9,null,null,null,null],"Sceptile":[10.5,10.5,null,null,null,null],"Torchic":[9,null,null,null,null,null],"Combusken":[9,null,null,null,null,null],"Blaziken":[10.5,null,null,null,null,null],"Mudkip":[9,null,null,6,null,null],"Marshtomp":[9,null,null,7.5,null,null],"Swampert":[10.5,null,null,9,null,null],"Poochyena":[9,null,null,null,null,null],"Mightyena":[10.5,null,null,null,null,null],"Zigzagoon":[9,10.5,null,null,null,null],"Linoone":[10.5,12,null,null,null,null],"Wurmple":[6,6,null,null,null,null],"Silcoon":[3,null,null,null,null,null],"Beautifly":[3,3,9,null,null,null],"Cascoon":[3,null,null,null,null,null],"Dustox":[3,3,9,null,null,null],"Lotad":[4.5,null,null,7.5,null,null],"Lombre":[7.5,null,null,9,null,null],"Ludicolo":[9,null,null,9,null,null],"Seedot":[6,null,null,null,null,null],"Nuzleaf":[7.5,7.5,null,null,null,null],"Shiftry":[9,9,null,null,null,null],"Taillow":[4.5,null,9,null,null,null],"Swellow":[7.5,null,12,null,null,null],"Wingull":[3,null,9,null,null,null],"Pelipper":[3,null,10.5,null,null,null],"Ralts":[7.5,null,6,null,null,null],"Kirlia":[9,null,7.5,null,null,null],"Gardevoir":[9,null,9,null,null,null],"Surskit":[6,null,null,6,null,null],"Masquerain":[3,3,9,null,null,null],"Shroomish":[7.5,null,null,null,null,null],"Breloom":[9,null,null,null,null,null],"Slakoth":[7.5,7.5,null,null,null,null],"Vigoroth":[9,9,null,null,null,null],"Slaking":[9,9,null,null,null,null],"Nincada":[3,3,7.5,null,3,null],"Ninjask":[6,6,12,null,null,null],"Shedinja":[null,null,9,null,null,null],"Whismur":[7.5,null,null,null,null,null],"Loudred":[7.5,null,null,null,null,null],"Exploud":[7.5,null,null,null,null,null],"Makuhita":[7.5,null,null,null,null,null],"Hariyama":[7.5,null,null,null,null,null],"Azurill":[6,null,null,7.5,null,null],"Nosepass":[7.5,null,null,null,null,null],"Skitty":[9,9,null,null,null,null],"Delcatty":[10.5,10.5,null,null,null,null],"Sableye":[7.5,null,null,null,null,null],"Mawile":[7.5,null,null,null,null,null],"Aron":[7.5,null,null,null,null,null],"Lairon":[9,null,null,null,null,null],"Aggron":[9,null,null,null,null,null],"Meditite":[7.5,null,null,null,null,null],"Medicham":[9,null,null,null,null,null],"Electrike":[9,null,null,null,null,null],"Manectric":[10.5,null,null,null,null,null],"Plusle":[9,null,null,null,null,null],"Minun":[9,null,null,null,null,null],"Volbeat":[6,6,7.5,null,null,null],"Illumise":[6,6,7.5,null,null,null],"Roselia":[7.5,null,null,null,null,null],"Gulpin":[3,null,null,null,null,null],"Swalot":[4.5,null,null,null,null,null],"Carvanha":[1.5,null,null,9,null,null],"Sharpedo":[1.5,null,null,12,null,null],"Wailmer":[1.5,null,null,12,null,null],"Wailord":[1.5,null,null,15,null,null],"Numel":[6,null,null,null,null,null],"Camerupt":[9,null,null,null,null,null],"Torkoal":[7.5,null,null,null,null,null],"Spoink":[7.5,null,null,null,null,null],"Grumpig":[9,null,null,null,null,null],"Spinda":[7.5,null,null,null,null,null],"Trapinch":[6,null,null,null,null,null],"Vibrava":[4.5,null,9,null,null,null],"Flygon":[4.5,null,10.5,null,null,null],"Cacnea":[7.5,null,null,null,null,null],"Cacturne":[7.5,null,null,null,null,null],"Swablu":[1.5,null,7.5,null,null,null],"Altaria":[1.5,null,10.5,null,null,null],"Zangoose":[9,7.5,null,null,null,null],"Seviper":[7.5,null,null,null,null,null],"Lunatone":[null,null,7.5,null,null,null],"Solrock":[null,null,7.5,null,null,null],"Barboach":[1.5,null,null,9,null,null],"Whiscash":[1.5,null,null,10.5,null,null],"Corphish":[4.5,null,null,7.5,null,null],"Crawdaunt":[6,null,null,10.5,null,null],"Baltoy":[null,null,7.5,null,null,null],"Claydol":[null,null,7.5,null,null,null],"Lileep":[6,null,null,null,null,null],"Cradily":[7.5,null,null,null,null,null],"Anorith":[7.5,null,null,9,null,null],"Armaldo":[9,null,null,9,null,null],"Feebas":[1.5,null,null,9,null,null],"Milotic":[7.5,null,null,12,null,null],"Castform":[null,null,7.5,null,null,null],"Kecleon":[7.5,7.5,null,null,null,null],"Shuppet":[null,null,7.5,null,null,null],"Banette":[7.5,null,7.5,null,null,null],"Duskull":[null,null,7.5,null,null,null],"Dusclops":[9,null,7.5,null,null,null],"Tropius":[7.5,null,10.5,null,null,null],"Chimecho":[null,null,9,null,null,null],"Absol":[10.5,null,null,null,null,null],"Wynaut":[7.5,null,null,null,null,null],"Snorunt":[7.5,null,null,null,null,null],"Glalie":[9,null,7.5,null,null,null],"Spheal":[3,null,null,9,null,null],"Sealeo":[4.5,null,null,9,null,null],"Walrein":[4.5,null,null,12,null,null],"Clamperl":[1.5,null,null,4.5,null,null],"Huntail":[1.5,null,null,10.5,null,null],"Gorebyss":[1.5,null,null,10.5,null,null],"Relicanth":[1.5,null,null,6,null,null],"Luvdisc":[1.5,null,null,10.5,null,null],"Bagon":[7.5,null,null,null,null,null],"Shelgon":[7.5,null,null,null,null,null],"Salamence":[9,null,12,null,null,null],"Beldum":[null,null,7.5,null,null,null],"Metang":[7.5,null,9,null,null,null],"Metagross":[9,null,9,null,null,null],"Regirock":[10.5,null,null,null,null,null],"Regice":[10.5,null,null,null,null,null],"Registeel":[10.5,null,null,null,null,null],"Latias":[6,null,15,null,null,null],"Latios":[6,null,15,null,null,null],"Kyogre":[null,null,15,15,null,null],"Groudon":[10.5,null,null,null,null,null],"Rayquaza":[12,12,15,null,null,null],"Jirachi":[4.5,null,12,null,null,null],"Deoxys":[12,null,10.5,null,null,null],"Turtwig":[6,null,null,6,null,null],"Grotle":[7.5,null,null,7.5,null,null],"Torterra":[9,null,null,null,null,null],"Chimchar":[7.5,7.5,null,null,null,null],"Monferno":[9,9,null,null,null,null],"Infernape":[10.5,12,null,null,null,null],"Piplup":[7.5,null,null,9,null,null],"Prinplup":[9,null,null,10.5,null,null],"Empoleon":[9,null,null,12,null,null],"Starly":[7.5,null,7.5,null,null,null],"Staravia":[7.5,null,9,null,null,null],"Staraptor":[7.5,null,10.5,null,null,null],"Bidoof":[6,null,null,7.5,null,null],"Bibarel":[7.5,null,null,10.5,null,null],"Kricketot":[4.5,null,null,null,null,null],"Kricketune":[7.5,null,7.5,null,null,null],"Shinx":[7.5,null,null,null,null,null],"Luxio":[9,null,null,null,null,null],"Luxray":[10.5,null,null,null,null,null],"Budew":[6,null,null,null,null,null],"Roserade":[9,null,null,null,null,null],"Cranidos":[7.5,null,null,null,null,null],"Rampardos":[9,null,null,null,null,null],"Shieldon":[6,null,null,null,null,null],"Bastiodon":[7.5,null,null,null,null,null],"Burmy":[3,3,null,null,null,null],"Wormadam":[4.5,4.5,null,null,null,null],"Mothim":[4.5,4.5,9,null,null,null],"Combee":[3,3,10.5,null,null,null],"Vespiquen":[6,4.5,7.5,null,null,null],"Pachirisu":[10.5,10.5,null,null,null,null],"Buizel":[9,6,null,9,null,null],"Floatzel":[10.5,9,null,12,null,null],"Cherubi":[4.5,null,null,null,null,null],"Cherrim":[7.5,null,null,null,null,null],"Shellos":[6,4.5,null,6,null,null],"Gastrodon":[6,4.5,null,6,null,null],"Ambipom":[9,12,null,null,null,null],"Drifloon":[null,null,7.5,null,null,null],"Drifblim":[null,null,9,null,null,null],"Buneary":[9,null,null,null,null,null],"Lopunny":[10.5,null,null,null,null,null],"Mismagius":[null,null,10.5,null,null,null],"Honchkrow":[6,null,9,null,null,null],"Glameow":[9,9,null,null,null,null],"Purugly":[9,10.5,null,null,null,null],"Chingling":[7.5,null,7.5,null,null,null],"Stunky":[7.5,4.5,null,null,null,null],"Skuntank":[10.5,6,null,null,null,null],"Bronzor":[null,null,4.5,null,null,null],"Bronzong":[null,null,6,null,null,null],"Bonsly":[3,null,null,null,null,null],"Mime Jr":[7.5,null,null,null,null,null],"Happiny":[7.5,null,null,null,null,null],"Chatot":[6,null,10.5,null,null,null],"Spiritomb":[6,null,7.5,null,null,null],"Gible":[6,null,null,null,6,null],"Gabite":[9,null,null,null,9,null],"Garchomp":[12,null,12,null,9,null],"Munchlax":[7.5,null,null,null,null,null],"Riolu":[9,null,null,null,null,null],"Lucario":[10.5,null,null,null,null,null],"Hippopotas":[6,null,null,4.5,6,null],"Hippowdon":[9,null,null,6,7.5,null],"Skorupi":[7.5,6,null,null,null,null],"Drapion":[10.5,7.5,null,null,null,null],"Croagunk":[7.5,null,null,7.5,null,null],"Toxicroak":[9,null,null,9,null,null],"Carnivine":[6,6,null,null,null,null],"Finneon":[1.5,null,null,7.5,null,null],"Lumineon":[1.5,null,null,10.5,null,null],"Mantyke":[1.5,null,null,7.5,null,null],"Snover":[7.5,null,null,null,null,null],"Abomasnow":[9,null,null,null,null,null],"Weavile":[12,12,null,null,null,null],"Magnezone":[null,null,10.5,null,null,null],"Lickilicky":[7.5,null,null,null,null,null],"Rhyperior":[10.5,null,null,null,null,null],"Tangrowth":[9,null,null,null,null,null],"Electivire":[10.5,null,null,null,null,null],"Magmortar":[10.5,null,null,null,null,null],"Togekiss":[null,null,10.5,null,null,null],"Yanmega":[6,9,12,null,null,null],"Leafeon":[12,null,null,null,null,null],"Glaceon":[12,null,null,null,null,null],"Gliscor":[9,9,12,null,null,null],"Mamoswine":[9,null,null,null,null,null],"Porygon-Z":[10.5,null,10.5,null,null,null],"Gallade":[9,null,null,null,null,null],"Probopass":[7.5,null,7.5,null,null,null],"Dusknoir":[9,null,9,null,null,null],"Froslass":[6,null,9,null,null,null],"Rotom":[null,null,9,null,null,null],"Uxie":[7.5,null,12,null,null,null],"Mesprit":[7.5,null,12,null,null,null],"Azelf":[7.5,null,12,null,null,null],"Dialga":[24,null,24,null,null,null],"Palkia":[24,null,24,null,null,null],"Heatran":[9,9,null,null,null,null],"Regigigas":[15,null,null,null,null,null],"Giratina":[12,null,12,null,null,null],"Cresselia":[null,null,15,null,null,null],"Phione":[1.5,null,null,9,null,null],"Manaphy":[6,null,null,9,null,null],"Darkrai":[null,null,12,null,null,null],"Shaymin":[9,null,null,null,null,null],"Arceus":[24,null,24,24,null,null],"Victini":[9,9,12,null,null,null],"Snivy":[7.5,7.5,null,null,null,null],"Servine":[7.5,7.5,null,null,null,null],"Serperior":[9,9,null,null,null,null],"Tepig":[10.5,null,null,null,null,null],"Pignite":[7.5,null,null,null,null,null],"Emboar":[9,null,null,null,null,null],"Oshawott":[7.5,null,null,7.5,null,null],"Dewott":[7.5,null,null,7.5,null,null],"Samurott":[9,null,null,9,null,null],"Patrat":[7.5,null,null,null,null,null],"Watchog":[9,null,null,null,null,null],"Lillipup":[7.5,null,null,null,null,null],"Herdier":[7.5,null,null,null,null,null],"Stoutland":[9,null,null,null,null,null],"Purrloin":[7.5,7.5,null,null,null,null],"Liepard":[10.5,9,null,null,null,null],"Pansage":[7.5,7.5,null,null,null,null],"Simisage":[9,9,null,null,null,null],"Pansear":[7.5,7.5,null,null,null,null],"Simisear":[9,9,null,null,null,null],"Panpour":[7.5,7.5,null,null,null,null],"Simipour":[9,9,null,null,null,null],"Munna":[null,null,6,null,null,null],"Musharna":[null,null,7.5,null,null,null],"Pidove":[4.5,null,7.5,null,null,null],"Tranquill":[6,null,9,null,null,null],"Unfezant":[7.5,null,10.5,null,null,null],"Blitzle":[9,null,null,null,null,null],"Zebstrika":[12,null,null,null,null,null],"Roggenrola":[4.5,null,null,null,null,null],"Boldore":[6,null,null,null,null,null],"Gigalith":[7.5,null,null,null,null,null],"Woobat":[1.5,null,7.5,null,null,null],"Swoobat":[3,null,9,null,null,null],"Drilbur":[7.5,null,null,null,9,null],"Excadrill":[9,null,null,null,12,null],"Audino":[7.5,null,null,null,null,null],"Timburr":[6,null,null,null,null,null],"Gurdurr":[7.5,null,null,null,null,null],"Conkeldurr":[9,null,null,null,null,null],"Tympole":[1.5,null,null,7.5,null,null],"Palpitoad":[4.5,null,null,7.5,null,null],"Seismitoad":[7.5,null,null,9,null,null],"Throh":[9,null,null,null,null,null],"Sawk":[9,null,null,null,null,null],"Sewaddle":[4.5,4.5,null,null,null,null],"Swadloon":[6,6,null,null,null,null],"Leavanny":[9,9,null,null,null,null],"Venipede":[6,6,null,null,null,null],"Whirlipede":[7.5,7.5,null,null,null,null],"Scolipede":[10.5,10.5,null,null,null,null],"Cottonee":[1.5,null,6,null,null,null],"Whimsicott":[7.5,null,7.5,null,null,null],"Petilil":[6,null,null,null,null,null],"Lilligant":[7.5,null,null,null,null,null],"Basculin":[1.5,null,null,7.5,null,null],"Sandile":[7.5,null,null,4.5,7.5,null],"Krokorok":[9,null,null,6,9,null],"Krookodile":[9,null,null,7.5,9,null],"Darumaka":[7.5,null,null,null,null,null],"Darmanitan":[null,null,null,null,null,null],"Maractus":[6,null,null,null,null,null],"Dwebble":[4.5,3,null,null,null,null],"Crustle":[7.5,4.5,null,null,null,null],"Scraggy":[7.5,null,null,null,null,null],"Scrafty":[9,null,null,null,null,null],"Sigilyph":[1.5,null,9,null,null,null],"Yamask":[null,null,7.5,null,null,null],"Cofagrigus":[6,null,9,null,null,null],"Tirtouga":[4.5,null,null,9,null,null],"Carracosta":[7.5,null,null,10.5,null,null],"Archen":[6,4.5,null,null,null,null],"Archeops":[10.5,6,7.5,null,null,null],"Trubbish":[7.5,null,null,null,null,null],"Garbodor":[7.5,null,null,null,null,null],"Zorua":[7.5,null,null,null,null,null],"Zoroark":[10.5,null,null,null,null,null],"Minccino":[7.5,7.5,null,null,null,null],"Cinccino":[9,9,null,null,null,null],"Gothita":[7.5,null,null,null,null,null],"Gothorita":[9,null,null,null,null,null],"Gothitelle":[9,null,null,null,null,null],"Solosis":[null,null,4.5,null,null,null],"Duosion":[null,null,6,null,null,null],"Reuniclus":[null,null,7.5,null,null,null],"Ducklett":[6,null,6,7.5,null,null],"Swanna":[7.5,null,9,9,null,null],"Vanillite":[null,null,6,null,null,null],"Vanillish":[null,null,7.5,null,null,null],"Vanilluxe":[null,null,9,null,null,null],"Deerling":[9,null,null,null,null,null],"Sawsbuck":[10.5,null,null,null,null,null],"Emolga":[7.5,7.5,9,null,null,null],"Karrablast":[7.5,7.5,null,null,null,null],"Escavalier":[null,null,10.5,null,null,null],"Foongus":[3,null,null,null,null,null],"Amoonguss":[6,null,null,null,null,null],"Frillish":[null,null,7.5,7.5,null,null],"Jellicent":[null,null,9,9,null,null],"Alomomola":[1.5,null,null,9,null,null],"Joltik":[7.5,7.5,null,null,null,null],"Galvantula":[9,9,null,null,null,null],"Ferroseed":[3,null,null,null,null,null],"Ferrothorn":[7.5,7.5,null,null,null,null],"Klink":[null,null,7.5,null,null,null],"Klang":[null,null,9,null,null,null],"Klinklang":[null,null,9,null,null,null],"Tynamo":[1.5,null,7.5,7.5,null,null],"Eelektrik":[1.5,null,9,9,null,null],"Eelektross":[6,null,10.5,10.5,null,null],"Elgyem":[7.5,null,null,null,null,null],"Beheeyem":[7.5,null,7.5,null,null,null],"Litwick":[4.5,null,null,null,null,null],"Lampent":[null,null,7.5,null,null,null],"Chandelure":[null,null,9,null,null,null],"Axew":[7.5,null,null,null,null,null],"Fraxure":[9,null,null,null,null,null],"Haxorus":[10.5,null,null,null,null,null],"Cubchoo":[7.5,null,null,4.5,null,null],"Beartic":[9,null,null,6,null,null],"Cryogonal":[null,null,10.5,null,null,null],"Shelmet":[4.5,null,null,null,null,null],"Accelgor":[12,null,null,null,null,null],"Stunfisk":[4.5,null,null,4.5,null,null],"Mienfoo":[9,null,null,null,null,null],"Mienshao":[10.5,null,null,null,null,null],"Druddigon":[7.5,null,9,null,null,null],"Golett":[7.5,null,null,null,null,null],"Golurk":[9,null,12,null,null,null],"Pawniard":[7.5,null,null,null,null,null],"Bisharp":[9,null,null,null,null,null],"Bouffalant":[9,null,null,null,null,null],"Rufflet":[6,null,7.5,null,null,null],"Braviary":[7.5,null,9,null,null,null],"Vullaby":[7.5,null,null,null,null,null],"Mandibuzz":[7.5,null,10.5,null,null,null],"Heatmor":[9,null,null,null,null,null],"Durant":[9,9,null,null,7.5,null],"Deino":[6,null,null,null,null,null],"Zweilous":[7.5,null,null,null,null,null],"Hydreigon":[7.5,null,10.5,null,null,null],"Larvesta":[7.5,7.5,null,null,null,null],"Volcarona":[7.5,7.5,9,null,null,null],"Cobalion":[12,null,null,null,null,null],"Terrakion":[12,null,null,null,null,null],"Virizion":[12,null,null,null,null,null],"Tornadus":[null,null,15,null,null,null],"Thundurus":[null,null,15,null,null,null],"Reshiram":[12,null,18,null,null,null],"Zekrom":[12,null,18,null,null,null],"Landorus":[null,null,15,null,null,null],"Kyurem":[null,null,null,null,null,null],"Keldeo":[12,null,null,null,null,null],"Meloetta":[9,null,9,null,null,null],"Genesect":[12,null,12,null,null,null],"Chespin":[7.5,null,null,null,null,null],"Quilladin":[9,null,null,null,null,null],"Chesnaught":[9,null,null,null,null,null],"Fennekin":[7.5,null,null,null,null,null],"Braixen":[9,null,null,null,null,null],"Delphox":[10.5,null,null,null,null,null],"Froakie":[7.5,null,null,7.5,null,null],"Frogadier":[10.5,null,null,10.5,null,null],"Greninja":[12,null,null,12,null,null],"Bunnelby":[7.5,null,null,null,6,null],"Diggersby":[9,null,null,null,7.5,null],"Fletchling":[6,null,7.5,null,null,null],"Fletchinder":[6,null,9,null,null,null],"Talonflame":[9,null,12,null,null,null],"Scatterbug":[4.5,4.5,null,null,null,null],"Spewpa":[4.5,4.5,null,null,null,null],"Vivillon":[3,3,7.5,null,null,null],"Litleo":[7.5,null,null,null,null,null],"Pyroar":[10.5,null,null,null,null,null],"Flabebe":[3,null,3,null,null,null],"Floette":[3,null,6,null,null,null],"Florges":[4.5,null,7.5,null,null,null],"Skiddo":[7.5,null,null,null,null,null],"Gogoat":[9,null,null,null,null,null],"Pancham":[7.5,4.5,null,null,null,null],"Pangoro":[9,6,null,null,null,null],"Furfrou":[9,null,null,null,null,null],"Espurr":[6,4.5,null,null,null,null],"Meowstic":[9,6,7.5,null,null,null],"Honedge":[null,null,6,null,null,null],"Doublade":[null,null,7.5,null,null,null],"Aegislash":[null,null,9,null,null,null],"Spritzee":[4.5,null,6,null,null,null],"Aromatisse":[7.5,null,null,null,null,null],"Swirlix":[6,null,6,null,null,null],"Slurpuff":[7.5,null,7.5,null,null,null],"Inkay":[null,null,6,6,null,null],"Malamar":[7.5,null,7.5,9,null,null],"Binacle":[3,null,null,null,null,null],"Barbaracle":[7.5,null,null,null,null,null],"Skrelp":[1.5,null,null,7.5,null,null],"Dragalge":[1.5,null,null,9,null,null],"Clauncher":[4.5,null,null,6,null,null],"Clawitzer":[7.5,null,null,7.5,null,null],"Helioptile":[7.5,null,null,null,null,null],"Heliolisk":[9,null,null,null,null,null],"Tyrunt":[7.5,null,null,null,null,null],"Tyrantrum":[9,null,null,null,null,null],"Amaura":[7.5,null,null,null,null,null],"Aurorus":[9,null,null,null,null,null],"Sylveon":[12,null,null,null,null,null],"Hawlucha":[10.5,null,10.5,null,null,null],"Dedenne":[9,null,null,null,null,null],"Carbink":[4.5,null,null,null,null,null],"Goomy":[6,null,null,null,null,null],"Sliggoo":[6,null,null,null,null,null],"Goodra":[9,null,null,null,null,null],"Klefki":[null,null,7.5,null,null,null],"Phantump":[null,null,7.5,null,null,null],"Trevenant":[7.5,null,9,null,null,null],"Pumpkaboo":[6,null,7.5,null,null,null],"Gourgeist":[7.5,null,7.5,null,null,null],"Bergmite":[4.5,null,null,4.5,null,null],"Avalugg":[7.5,null,null,null,null,null],"Noibat":[4.5,null,7.5,null,null,null],"Noivern":[7.5,null,10.5,null,null,null],"Xerneas":[12,null,null,null,null,null],"Yveltal":[9,null,12,null,null,null],"Zygarde":[null,null,null,null,null,null],"Diancie":[null,null,10.5,null,null,null],"Hoopa":[null,null,10.5,null,null,null],"Volcanion":[9,null,null,null,null,null],"Rowlet":[1.5,null,7.5,null,null,null],"Dartrix":[6,null,9,null,null,null],"Decidueye":[null,null,9,null,null,null],"Litten":[7.5,null,null,null,null,null],"Torracat":[9,6,null,null,null,null],"Incineroar":[10.5,9,null,null,null,null],"Popplio":[4.5,null,null,4.5,null,null],"Brionne":[7.5,null,null,7.5,null,null],"Primarina":[7.5,null,null,9,null,null],"Pikipek":[4.5,null,7.5,null,null,null],"Trumbeak":[4.5,null,9,null,null,null],"Toucannon":[4.5,null,10.5,null,null,null],"Yungoos":[9,null,null,null,null,null],"Gumshoos":[9,null,null,null,null,null],"Grubbin":[7.5,null,null,null,null,null],"Charjabug":[6,null,null,null,null,null],"Vikavolt":[1.5,null,9,null,null,null],"Crabrawler":[10.5,null,null,null,null,null],"Crabominable":[9,null,null,null,null,null],"Oricorio":[9,null,9,null,null,null],"Cutiefly":[1.5,null,7.5,null,null,null],"Ribombee":[3,null,9,null,null,null],"Rockruff":[9,null,null,null,null,null],"Lycanroc":[9,null,null,null,null,null],"Wishiwashi":[1.5,null,null,7.5,null,null],"Mareanie":[3,null,null,6,null,null],"Toxapex":[3,null,null,6,null,null],"Mudbray":[9,null,null,null,null,null],"Mudsdale":[10.5,null,null,null,null,null],"Dewpider":[4.5,null,null,7.5,null,null],"Araquanid":[7.5,null,null,9,null,null],"Fomantis":[6,null,null,null,null,null],"Lurantis":[9,null,null,null,null,null],"Morelull":[3,null,null,null,null,null],"Shiinotic":[6,null,null,null,null,null],"Salandit":[9,7.5,null,null,null,null],"Salazzle":[10.5,9,null,null,null,null],"Stufful":[7.5,null,null,null,null,null],"Bewear":[9,null,null,null,null,null],"Bounsweet":[3,null,null,null,null,null],"Steenee":[6,null,null,null,null,null],"Tsareena":[9,null,null,null,null,null],"Comfey":[null,null,9,null,null,null],"Oranguru":[7.5,4.5,null,null,null,null],"Passimian":[10.5,6,null,null,null,null],"Wimpod":[7.5,null,null,9,null,null],"Golisopod":[9,null,null,10.5,null,null],"Sandygast":[6,null,null,null,6,null],"Palossand":[7.5,null,null,null,7.5,null],"Pyukumuku":[1.5,null,null,3,null,null],"Type Null":[9,null,null,null,null,null],"Silvally":[12,12,null,9,null,null],"Minior":[3,null,10.5,null,null,null],"Komala":[4.5,6,null,null,null,null],"Turtonator":[6,null,null,null,null,null],"Togedemaru":[10.5,null,null,null,null,null],"Mimikyu":[7.5,null,7.5,null,null,null],"Bruxish":[1.5,null,null,10.5,null,null],"Drampa":[6,null,7.5,null,null,null],"Dhelmise":[null,null,6,9,null,null],"Jangmo-o":[6,null,null,null,null,null],"Hakamo-o":[7.5,null,null,null,null,null],"Kommo-o":[10.5,null,null,null,null,null],"Tapu Koko":[null,null,15,null,null,null],"Tapu Lele":[null,null,15,null,null,null],"Tapu Bulu":[null,null,15,null,null,null],"Tapu Fini":[null,null,15,15,null,null],"Cosmog":[null,null,9,null,null,null],"Cosmoem":[null,null,12,null,null,null],"Solgaleo":[15,null,15,null,null,null],"Lunala":[null,null,15,null,null,null],"Nihilego":[null,null,12,12,null,null],"Buzzwole":[12,12,12,null,null,null],"Pheromosa":[15,12,15,null,null,null],"Xurkitree":[15,null,null,null,null,null],"Celesteela":[15,null,15,null,null,null],"Kartana":[15,null,null,null,null,null],"Guzzlord":[10.5,null,null,null,null,null],"Necrozma":[null,null,15,null,null,null],"Magearna":[9,null,null,null,null,null],"Marshadow":[10.5,null,null,null,null,null],"Poipole":[7.5,null,12,null,null,null],"Naganadel":[null,null,15,null,null,null],"Stakataka":[10.5,null,null,null,null,null],"Blacephalon":[15,null,15,null,null,null],"Zeraora":[15,10.5,null,null,null,null],"Meltan":[7.5,null,null,null,null,null],"Melmetal":[10.5,null,null,null,null,null],"Grookey":[9,9,null,null,null,null],"Thwackey":[9,9,null,null,null,null],"Rillaboom":[9,6,null,null,null,null],"Scorbunny":[9,null,null,null,null,null],"Raboot":[9,null,null,null,null,null],"Cinderace":[12,null,null,null,null,null],"Sobble":[9,null,null,6,null,null],"Drizzile":[9,null,null,9,null,null],"Inteleon":[9,6,null,9,null,null],"Skwovet":[6,6,null,null,null,null],"Greedent":[9,9,null,null,null,null],"Rookidee":[3,null,9,null,null,null],"Corvisquire":[6,null,9,null,null,null],"Corviknight":[9,null,12,null,null,null],"Blipbug":[6,6,null,null,null,null],"Dottler":[6,6,null,null,null,null],"Orbeetle":[6,6,9,null,null,null],"Nickit":[9,null,null,null,null,null],"Thievul":[10.5,null,null,null,null,null],"Gossifleur":[6,null,7.5,null,null,null],"Eldegoss":[9,null,9,null,null,null],"Wooloo":[9,null,null,null,null,null],"Dubwool":[9,null,null,null,null,null],"Chewtle":[6,null,null,6,null,null],"Drednaw":[9,null,null,9,null,null],"Yamper":[9,null,null,null,null,null],"Boltund":[12,null,null,null,null,null],"Rolycoly":[7.5,null,null,null,null,null],"Carkol":[9,null,null,null,null,null],"Coalossal":[9,null,null,null,null,null],"Applin":[4.5,null,null,null,null,null],"Flapple":[6,null,9,null,null,null],"Appletun":[6,null,null,null,null,null],"Silicobra":[7.5,null,null,null,6,null],"Sandaconda":[9,null,null,null,9,null],"Cramorant":[6,null,9,9,null,null],"Arrokuda":[1.5,null,null,12,null,null],"Barraskewda":[1.5,null,null,15,null,null],"Toxel":[6,null,null,null,null,null],"Toxtricity":[9,null,null,null,null,null],"Sizzlipede":[9,9,null,null,null,null],"Centiskorch":[9,9,null,null,null,null],"Clobbopus":[7.5,null,null,7.5,null,null],"Grapploct":[9,null,null,9,null,null],"Sinistea":[null,null,6,null,null,null],"Polteageist":[null,null,9,null,null,null],"Hatenna":[6,null,null,null,null,null],"Hattrem":[7.5,null,null,null,null,null],"Hatterene":[9,null,null,null,null,null],"Impidimp":[7.5,null,null,null,null,null],"Morgrem":[9,null,null,null,null,null],"Grimmsnarl":[9,null,null,null,null,null],"Obstagoon":[10.5,9,null,null,null,null],"Perrserker":[9,9,null,null,null,null],"Cursola":[9,null,null,9,null,null],"Sirfetchd":[9,null,null,null,null,null],"Mr. Rime":[9,null,null,null,null,null],"Runerigus":[6,null,9,null,null,null],"Milcery":[null,null,6,null,null,null],"Alcremie":[7.5,null,null,null,null,null],"Falinks":[9,null,null,null,null,null],"Pincurchin":[4.5,null,null,4.5,null,null],"Snom":[4.5,4.5,null,null,null,null],"Frosmoth":[6,null,9,null,null,null],"Stonjourner":[9,null,null,null,null,null],"Eiscue":[9,null,null,9,null,null],"Indeedee":[9,null,null,null,null,null],"Morpeko":[10.5,9,null,null,null,null],"Cufant":[9,null,null,null,null,null],"Copperajah":[9,null,null,null,null,null],"Dracozolt":[12,null,null,null,null,null],"Arctozolt":[9,null,null,7.5,null,null],"Dracovish":[9,null,null,7.5,null,null],"Arctovish":[6,null,null,9,null,null],"Duraludon":[9,null,null,null,null,null],"Dreepy":[null,null,9,null,null,null],"Drakloak":[null,null,10.5,null,null,null],"Dragapult":[null,null,13.5,null,null,null],"Zacian":[15,null,null,null,null,null],"Zamazenta":[15,null,null,null,null,null],"Eternatus":[null,null,12,null,null,null],"Kubfu":[9,null,null,null,null,null],"Urshifu":[10.5,null,null,null,null,null],"Zarude":[12,12,null,null,null,null],"Regieleki":[18,null,15,null,null,null],"Regidrago":[10.5,null,10.5,null,null,null],"Glastrier":[15,null,null,null,null,null],"Spectrier":[15,null,null,null,null,null],"Calyrex":[null,null,null,null,null,null],"Wyrdeer":[12,null,null,null,null,null],"Kleavor":[9,7.5,null,null,null,null],"Ursaluna":[9,9,null,null,4.5,null],"Basculegion":[null,null,null,12,null,null],"Sneasler":[12,12,null,null,null,null],"Overqwil":[1.5,null,null,9,null,null],"Enamorus":[null,null,15,null,null,null],"Sprigatito":[9,6,null,null,null,null],"Floragato":[9,7.5,null,null,null,null],"Meowscarada":[9,9,null,null,null,null],"Fuecoco":[9,null,null,null,null,null],"Crocalor":[9,null,null,null,null,null],"Skeledirge":[9,null,null,null,null,null],"Quaxly":[9,null,3,9,null,null],"Quaxwell":[9,null,3,9,null,null],"Quaquaval":[9,null,3,9,null,null],"Lechonk":[7.5,null,null,null,null,null],"Oinkologne":[9,null,null,null,null,null],"Tarountula":[6,6,null,null,null,null],"Spidops":[9,9,null,null,null,null],"Nymble":[9,6,null,null,null,null],"Lokix":[9,9,null,null,null,null],"Pawmi":[7.5,null,null,null,null,null],"Pawmo":[9,null,null,null,null,null],"Pawmot":[10.5,null,null,null,null,null],"Tandemaus":[9,null,null,null,null,null],"Maushold":[9,null,null,null,null,null],"Fidough":[9,null,null,null,null,null],"Dachsbun":[10.5,null,null,null,null,null],"Smoliv":[4.5,null,null,null,null,null],"Dolliv":[7.5,null,null,null,null,null],"Arboliva":[9,null,null,null,null,null],"Squawkabilly":[9,null,10.5,null,null,null],"Nacli":[6,null,null,null,null,null],"Naclstack":[7.5,null,null,null,null,null],"Garganacl":[9,null,null,null,null,null],"Charcadet":[9,null,null,null,null,null],"Armarouge":[9,null,null,null,null,null],"Ceruledge":[10.5,null,null,null,null,null],"Tadbulb":[null,null,7.5,null,null,null],"Bellibolt":[9,null,null,null,null,null],"Wattrel":[7.5,null,9,null,null,null],"Kilowattrel":[9,null,10.5,null,null,null],"Maschiff":[9,null,null,null,null,null],"Mabosstiff":[10.5,null,null,null,null,null],"Shroodle":[7.5,7.5,null,null,null,null],"Grafaiai":[9,9,null,null,null,null],"Bramblin":[9,null,null,null,null,null],"Brambleghast":[10.5,null,null,null,null,null],"Toedscool":[10.5,null,null,null,null,null],"Toedscruel":[9,null,null,null,null,null],"Klawf":[9,9,null,null,null,null],"Capsakid":[7.5,null,null,null,null,null],"Scovillain":[9,null,null,null,null,null],"Rellor":[7.5,null,null,null,null,null],"Rabsca":[null,null,9,null,null,null],"Flittle":[7.5,null,null,null,null,null],"Espathra":[12,null,null,null,null,null],"Tinkatink":[7.5,null,null,null,null,null],"Tinkatuff":[9,null,null,null,null,null],"Tinkaton":[9,null,null,null,null,null],"Wiglett":[6,null,null,null,6,null],"Wugtrio":[9,null,null,null,9,null],"Bombirdier":[6,null,9,null,null,null],"Finizen":[1.5,null,null,10.5,null,null],"Palafin":[null,null,null,null,null,null],"Varoom":[10.5,null,10.5,null,null,null],"Revavroom":[12,null,null,null,null,null],"Cyclizar":[12,null,null,null,null,null],"Orthworm":[6,null,null,null,9,null],"Glimmet":[null,null,7.5,null,null,null],"Glimmora":[null,null,10.5,null,null,null],"Greavard":[9,null,null,null,6,null],"Houndstone":[10.5,null,null,null,9,null],"Flamigo":[7.5,null,9,null,null,null],"Cetoddle":[7.5,null,null,4.5,null,null],"Cetitan":[9,null,null,7.5,null,null],"Veluza":[1.5,null,null,10.5,null,null],"Dondozo":[1.5,null,null,12,null,null],"Tatsugiri":[3,null,null,9,null,null],"Annihilape":[10.5,9,null,null,null,null],"Clodsire":[9,null,null,6,null,null],"Farigiraf":[10.5,null,null,null,null,null],"Dudunsparce":[9,null,3,null,6,null],"Kingambit":[7.5,null,null,null,null,null],"Great Tusk":[10.5,null,null,null,null,null],"Scream Tail":[9,null,9,null,null,null],"Brute Bonnet":[9,null,null,null,null,null],"Flutter Mane":[null,null,10.5,null,null,null],"Slither Wing":[9,9,9,null,null,null],"Sandy Shocks":[10.5,null,null,null,null,null],"Iron Treads":[12,null,null,null,null,null],"Iron Bundle":[9,null,null,null,null,null],"Iron Hands":[10.5,null,null,null,null,null],"Iron Jugulis":[7.5,null,10.5,null,null,null],"Iron Moth":[6,6,9,null,null,null],"Iron Thorns":[9,null,null,null,null,null],"Frigibax":[9,null,null,null,null,null],"Arctibax":[9,null,null,null,null,null],"Baxcalibur":[9,null,null,null,null,null],"Gimmighoul":[null,null,null,null,null,null],"Gholdengo":[10.5,null,null,null,null,null],"Wo-Chien":[9,null,null,null,null,null],"Chien-Pao":[10.5,null,null,null,null,null],"Ting-Lu":[9,null,null,null,null,null],"Chi-Yu":[null,null,9,9,null,null],"Roaring Moon":[9,null,12,null,null,null],"Iron Valiant":[12,null,null,null,null,null],"Koraidon":[15,12,15,12,null,null],"Miraidon":[15,12,15,12,null,null],"Walking Wake":[12,null,null,12,null,null],"Iron Leaves":[12,null,null,null,null,null],"Dipplin":[6,null,null,null,null,null],"Poltchageist":[null,null,6,null,null,null],"Sinistcha":[null,null,9,null,null,null],"Okidogi":[9,null,null,null,null,null],"Munkidori":[9,9,null,null,null,null],"Fezandipiti":[9,null,9,null,null,null],"Ogerpon":[9,9,null,null,null,null],"Archaludon":[9,null,null,null,null,null],"Hydrapple":[6,null,null,null,null,null],"Gouging Fire":[12,null,null,null,null,null],"Raging Bolt":[9,null,null,null,null,null],"Iron Boulder":[12,null,null,null,null,null],"Iron Crown":[12,null,null,null,null,null],"Terapagos":[null,null,null,null,null,null],"Pecharunt":[null,null,9,null,null,null]});
+// V54 — Os zeros gravados por fichas anteriores não são velocidade personalizada.
+// Para distinguir um zero EDITADO pelo usuário, registramos a edição explicitamente.
+const PMP54_MOVIMENTOS_EDITADOS = `${PREFIX}/pmp54-movimentos-editados`;
+const PMP54_MOVIMENTOS_NOMES = new Map(Object.entries(PMP53_MOVIMENTOS_ESPECIES).map(
+  ([nome,velocidades])=>[String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''),velocidades]));
 function pmp53MovimentoOficial(nome, chave) {
-  const registro=PMP53_MOVIMENTOS_ESPECIES[String(nome||'').trim()];
+  const nomeLimpo=String(nome||'').trim();
+  const registro=PMP53_MOVIMENTOS_ESPECIES[nomeLimpo] || PMP54_MOVIMENTOS_NOMES.get(
+    nomeLimpo.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''));
   const indice=PMP53_CHAVES_MOVIMENTOS.indexOf(chave);
   return registro&&indice>=0&&Number.isFinite(registro[indice])?registro[indice]:null;
 }
+function pmp54MovimentoEditado(metadata,chave){
+  const marcadores=metadata?.[PMP54_MOVIMENTOS_EDITADOS];
+  return Boolean(marcadores&&typeof marcadores==='object'&&marcadores[chave]===true);
+}
+function pmp54MovimentoPendenteDeCorrecao(metadata,chave){
+  if(!metadata || pmp54MovimentoEditado(metadata,chave))return false;
+  const oficial=pmp53MovimentoOficial(metadata[META_POKEMON_ESPECIE],chave);
+  if(!(oficial>0))return false;
+  const salvo=metadata[`${PREFIX}/${chave}`];
+  return salvo===undefined||salvo===null||String(salvo).trim()==='' || Number(salvo)===0;
+}
 function pmp53MovimentoBaseDaFicha(token,chave){
-  const salvo=token?.metadata?.[`${PREFIX}/${chave}`];
+  const metadata=token?.metadata||{};
+  const salvo=metadata[`${PREFIX}/${chave}`];
+  if(pmp54MovimentoPendenteDeCorrecao(metadata,chave)){
+    return pmp53MovimentoOficial(metadata[META_POKEMON_ESPECIE],chave);
+  }
   if(salvo!==undefined&&salvo!==null&&String(salvo).trim()!=='')return salvo;
-  return pmp53MovimentoOficial(token?.metadata?.[META_POKEMON_ESPECIE],chave)??'';
+  return pmp53MovimentoOficial(metadata[META_POKEMON_ESPECIE],chave)??'';
 }
 function pmp53PreencherMovimentosDaEspecie(metadata,nome,trocouEspecie){
+  if(trocouEspecie)delete metadata[PMP54_MOVIMENTOS_EDITADOS];
   for(const chave of PMP53_CHAVES_MOVIMENTOS){
     const campo=`${PREFIX}/${chave}`;
-    // Mesma espécie: não apaga deslocamentos personalizados manualmente.
-    if(!trocouEspecie&&metadata[campo]!==undefined&&metadata[campo]!==null&&String(metadata[campo]).trim()!=='')continue;
+    // Preserva valores já editados. Corrige zeros legados que encobriam a velocidade do jogo.
+    if(!trocouEspecie&&!pmp54MovimentoPendenteDeCorrecao(metadata,chave)&&
+       metadata[campo]!==undefined&&metadata[campo]!==null&&String(metadata[campo]).trim()!=='')continue;
     const velocidade=pmp53MovimentoOficial(nome,chave);
     metadata[campo]=velocidade===null?'':velocidade;
   }
+}
+async function pmp54CorrigirMovimentosSalvos(token){
+  if(!token?.id || !token?.metadata?.[META_POKEMON_ESPECIE])return;
+  if(!PMP53_CHAVES_MOVIMENTOS.some(chave=>pmp54MovimentoPendenteDeCorrecao(token.metadata,chave)))return;
+  try{
+    await OBR.scene.items.updateItems([token.id],itens=>{
+      for(const item of itens){
+        if(item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;
+        for(const chave of PMP53_CHAVES_MOVIMENTOS){
+          if(!pmp54MovimentoPendenteDeCorrecao(item.metadata,chave))continue;
+          const velocidade=pmp53MovimentoOficial(item.metadata[META_POKEMON_ESPECIE],chave);
+          if(velocidade>0)item.metadata[`${PREFIX}/${chave}`]=velocidade;
+        }
+      }
+    });
+    for(const chave of PMP53_CHAVES_MOVIMENTOS){
+      if(pmp54MovimentoPendenteDeCorrecao(token.metadata,chave)){
+        const velocidade=pmp53MovimentoOficial(token.metadata[META_POKEMON_ESPECIE],chave);
+        if(velocidade>0)token.metadata[`${PREFIX}/${chave}`]=velocidade;
+      }
+    }
+  }catch(erro){console.warn('Sincronização das locomoções oficiais:',erro);}
 }
 
 // V29: Tipos oficiais do banco PokédexPMP, emparelhados pelo nome exato da espécie.
