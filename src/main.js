@@ -11334,7 +11334,8 @@ document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", as
  : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
 const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
 const campoNivelPokemon=document.querySelector("#nivelPokemon");
-if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = false; // limpa o botão manual legado: só o talento concede Alerta const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
+if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = false; // limpa o botão manual legado: só o talento concede Alerta
+const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
   const statusTela = Number(String(document.querySelector(`#status-${atributo}`)?.value ?? "").trim().replace(",", "."));
   const bonusStatusMega = megaAtivaStatus ? (Number(megaDistribuicaoStatus.atributos?.[atributo]) || 0) : 0;
   const bonusTalentos=bonusAtributosTalentosPmp(token)[atributo]||0;
