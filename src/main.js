@@ -1,6 +1,173 @@
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
+// V61 — Barreiras pessoais manuais no Move 6 + redução real de dano na Calculadora de HP.
+// A duração diminui no FINAL do próprio turno na iniciativa, sem cobrança dupla.
+const PMP61_META_BARREIRAS = `${PREFIX}/pmp61-barreiras-defensivas`;
+const PMP61_BARREIRAS = Object.freeze([
+  {id:'reflect',nome:'Reflect',tipo:'fisico'},
+  {id:'light-screen',nome:'Light Screen',tipo:'especial'},
+  {id:'aurora-veil',nome:'Aurora Veil',tipo:'ambos'}
+]);
+function pmp61EstadoBarreiras(token) {
+  const salvo=token?.metadata?.[PMP61_META_BARREIRAS];
+  const todos=(salvo && typeof salvo==='object' && !Array.isArray(salvo))?salvo:{};
+  const resultado={};
+  for(const barreira of PMP61_BARREIRAS){
+    const item=todos[barreira.id]||{};
+    const turnos=Number.isFinite(Number(item.turnos))?Math.max(0,Math.min(99,Math.trunc(Number(item.turnos)))):0;
+    const divisor=Number(item.divisor)===3?3:2;
+    resultado[barreira.id]={ativo:item.ativo===true&&turnos>0,divisor,turnos};
+  }
+  return resultado;
+}
+function pmp61ProtecaoValida(token,tipo){
+  if(!['fisico','especial'].includes(tipo))return null;
+  const estado=pmp61EstadoBarreiras(token);
+  let selecionada=null;
+  for(const barreira of PMP61_BARREIRAS){
+    const cfg=estado[barreira.id];
+    if(!cfg.ativo || !(barreira.tipo==='ambos'||barreira.tipo===tipo))continue;
+    if(!selecionada || cfg.divisor>selecionada.divisor){selecionada={...barreira,divisor:cfg.divisor,turnos:cfg.turnos};}
+  }
+  return selecionada;
+}
+function pmp61DanoComBarreira(dano,token,tipo){
+  const inteiro=Math.max(0,Math.floor(Number(dano)||0));
+  const barreira=pmp61ProtecaoValida(token,tipo);
+  if(!barreira)return {dano:inteiro,original:inteiro,barreira:null};
+  return {dano:Math.floor(inteiro/barreira.divisor),original:inteiro,barreira};
+}
+function pmp61HtmlBarreiras(token){
+  const ativos=pmp61EstadoBarreiras(token);
+  const cards=PMP61_BARREIRAS.map(b=>{
+    const c=ativos[b.id];
+    return `<div class="pmp61Barreira" data-pmp61-card="${b.id}">
+      <button type="button" data-pmp61-toggle="${b.id}" aria-pressed="${c.ativo?'true':'false'}" class="pmp61Botao${c.ativo?' ativo':''}" title="Ativar ou desativar ${b.nome}">${c.ativo?'✅':'⬜'} ${b.nome}</button>
+      <div class="pmp61Configuracao" data-pmp61-opcoes="${b.id}" ${c.ativo?'':'hidden'}>
+        <label>Reduz para
+          <select data-pmp61-divisor="${b.id}" aria-label="Redução de ${b.nome}">
+            <option value="2" ${c.divisor===2?'selected':''}>1/2 do dano</option>
+            <option value="3" ${c.divisor===3?'selected':''}>1/3 do dano</option>
+          </select>
+        </label>
+        <label>Turnos restantes
+          <input type="number" data-pmp61-turnos="${b.id}" min="1" max="99" step="1" value="${c.turnos||5}" aria-label="Turnos restantes de ${b.nome}">
+        </label>
+      </div>
+    </div>`;
+  }).join('');
+  return `<section id="pmp61Barreiras" data-pmp61-token-id="${token.id}" aria-label="Barreiras defensivas" class="pmp61Barreiras">
+    <div class="pmp61Titulo">🛡️ Barreiras defensivas <small>redução manual · turno próprio</small></div>
+    <div class="pmp61Grade">${cards}</div>
+    <small class="pmp61Nota">Reflect: dano físico · Light Screen: especial · Aurora Veil: ambos. Configure a redução e a duração. Se houver sobreposição, aplica-se somente a proteção mais forte.</small>
+  </section>`;
+}
+function pmp61AtualizarBarreirasNaTela(tokenId,estado){
+  const painel=document.querySelector('#pmp61Barreiras');
+  if(!painel||painel.dataset.pmp61TokenId!==String(tokenId))return;
+  for(const b of PMP61_BARREIRAS){
+    const c=estado[b.id];
+    const botao=painel.querySelector(`[data-pmp61-toggle="${b.id}"]`);
+    const opcoes=painel.querySelector(`[data-pmp61-opcoes="${b.id}"]`);
+    const div=painel.querySelector(`[data-pmp61-divisor="${b.id}"]`);
+    const turnos=painel.querySelector(`[data-pmp61-turnos="${b.id}"]`);
+    if(botao){botao.classList.toggle('ativo',c.ativo);botao.setAttribute('aria-pressed',String(c.ativo));botao.textContent=`${c.ativo?'✅':'⬜'} ${b.nome}`;}
+    if(opcoes)opcoes.hidden=!c.ativo;
+    if(div)div.value=String(c.divisor);
+    if(turnos)turnos.value=String(c.turnos||5);
+  }
+}
+function pmp61AtivarBarreiras(token){
+  const painel=document.querySelector('#pmp61Barreiras');
+  if(!painel)return;
+  let fila=Promise.resolve();
+  const salvar=(id,alteracao)=>{
+    fila=fila.catch(()=>{}).then(async()=>{
+      const salvo=(await OBR.scene.items.getItems([token.id]))?.[0]||token;
+      const estado=pmp61EstadoBarreiras(salvo);
+      const anterior=estado[id];
+      if(!anterior)return;
+      const novo={...anterior,...alteracao};
+      novo.divisor=Number(novo.divisor)===3?3:2;
+      novo.turnos=Math.max(0,Math.min(99,Math.trunc(Number(novo.turnos)||0)));
+      if(novo.ativo && novo.turnos===0)novo.turnos=5;
+      if(novo.turnos===0)novo.ativo=false;
+      estado[id]=novo;
+      await OBR.scene.items.updateItems([token.id],items=>{
+        for(const item of items){if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')item.metadata[PMP61_META_BARREIRAS]=estado;}
+      });
+      token.metadata[PMP61_META_BARREIRAS]=estado;
+      pmp61AtualizarBarreirasNaTela(token.id,estado);
+    }).catch(err=>{console.error('Erro ao salvar barreira:',err);alert('Não foi possível salvar a barreira. '+(err?.message||String(err)));});
+  };
+  painel.addEventListener('click',evento=>{
+    const btn=evento.target.closest?.('[data-pmp61-toggle]');
+    if(!btn)return;
+    const id=btn.dataset.pmp61Toggle;
+    const atual=pmp61EstadoBarreiras(token)[id];
+    if(!atual)return;
+    const ativo=!atual.ativo;
+    // Mostra opções imediatamente; a gravação persistente fica na fila.
+    const visual=pmp61EstadoBarreiras(token);
+    visual[id]={...atual,ativo,turnos:ativo?(atual.turnos||5):atual.turnos};
+    token.metadata[PMP61_META_BARREIRAS]=visual;
+    pmp61AtualizarBarreirasNaTela(token.id,visual);
+    salvar(id,visual[id]);
+  });
+  // Reflete na tela a passagem de turno feita pelo apresentador de iniciativa,
+  // inclusive quando o apresentador estiver em outra janela de Owlbear.
+  if(typeof OBR.scene.items.onChange==='function'){
+    const parar=OBR.scene.items.onChange(items=>{
+      if(!painel.isConnected){if(typeof parar==='function')parar();return;}
+      const novo=Array.isArray(items)?items.find(item=>item.id===token.id):null;
+      if(!novo)return;
+      const meta=novo.metadata?.[PMP61_META_BARREIRAS];
+      if(!meta)return;
+      token.metadata[PMP61_META_BARREIRAS]=meta;
+      pmp61AtualizarBarreirasNaTela(token.id,pmp61EstadoBarreiras(novo));
+    });
+  }
+  painel.addEventListener('change',evento=>{
+    const divisor=evento.target.closest?.('[data-pmp61-divisor]');
+    const turnos=evento.target.closest?.('[data-pmp61-turnos]');
+    const id=divisor?.dataset.pmp61Divisor||turnos?.dataset.pmp61Turnos;
+    if(!id)return;
+    const atual=pmp61EstadoBarreiras(token);
+    if(!atual[id])return;
+    const alterar=divisor?{divisor:Number(divisor.value)}:{turnos:Math.max(1,Math.min(99,Math.trunc(Number(turnos.value)||1)))};
+    atual[id]={...atual[id],...alterar};
+    token.metadata[PMP61_META_BARREIRAS]=atual;
+    pmp61AtualizarBarreirasNaTela(token.id,atual);
+    salvar(id,alterar);
+  });
+}
+async function pmp61DescontarBarreirasFimDoTurno(token){
+  if(!token?.id||token.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')return;
+  if(!token.metadata?.[PMP61_META_BARREIRAS])return; // sem barreiras: nenhuma gravação extra
+  let atualizado=null;
+  await OBR.scene.items.updateItems([token.id],items=>{
+    for(const item of items){
+      if(item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;
+      if(!item.metadata?.[PMP61_META_BARREIRAS])continue;
+      const estado=pmp61EstadoBarreiras(item);
+      let alterou=false;
+      for(const b of PMP61_BARREIRAS){
+        const cfg=estado[b.id];
+        if(!cfg.ativo)continue;
+        cfg.turnos=Math.max(0,cfg.turnos-1);
+        if(cfg.turnos===0)cfg.ativo=false;
+        alterou=true;
+      }
+      if(alterou){item.metadata[PMP61_META_BARREIRAS]=estado;atualizado=estado;}
+    }
+  });
+  if(atualizado){
+    if(token.metadata)token.metadata[PMP61_META_BARREIRAS]=atualizado;
+    if(typeof document!=='undefined')pmp61AtualizarBarreirasNaTela(token.id,atualizado);
+  }
+}
+
 // V60 — Dice+ mostra bônus fixo de dano e aplica metade diretamente na fórmula;
 // V59 — HP <= 1/3 automático e Buffs / Estágios mais próximos de Mega.
 // V58 — Move 6: CD do alvo determina automaticamente dano inteiro/metade;
@@ -3152,6 +3319,9 @@ await aplicarConfusaoFimDoTurno(atual);
 // Leftovers é resolvido somente no final do turno DO PORTADOR, após condições.
 try { await aplicarLeftoversFimDoTurno(atual); }
 catch (erro) { console.warn('V44: falha ao aplicar Leftovers no fim do turno:', erro); }
+// Barreiras pessoais: desconto no fim do próprio turno, inclusive em saltos por status.
+try { await pmp61DescontarBarreirasFimDoTurno(atual); }
+catch (erro) { console.warn('V61: falha ao reduzir turnos das barreiras:',erro); }
 const proximo = iniciativas[ (indice + 1) % iniciativas.length ].item;
 await definirTurnoIniciativa( proximo.id, todasIniciativas.map(({ item }) => item) );
 const efeitoInicio = await aplicarEfeitosInicioDoTurno(proximo);
@@ -4944,7 +5114,7 @@ if (status.id === "confuso") {
   agendarDesduplicacaoHudToken(token.id, tiposAtivos);
 });
 }
-async function pegarHpCaDaTela(aplicarCalculadora = false) { let hpAtual = Number( document .querySelector("#hpAtual") .value );
+async function pegarHpCaDaTela(aplicarCalculadora = false, tokenPokemon = null) { let hpAtual = Number( document .querySelector("#hpAtual") .value );
 let hpMax = Number( document .querySelector("#hpMax") .value );
 const ca = Number( document .querySelector("#ca") .value );
 const bonusEvasaoCa = Number( document .querySelector("#bonusEvasaoCa") ?.value ?? 0 ) || 0;
@@ -4974,6 +5144,19 @@ let estagioDefesa = 0;
 if (tipoMove === "fisico") { estagioDefesa = Number( document.querySelector("#estagioDefHp")?.value ?? 0 ) || 0; } else if (tipoMove === "especial") { estagioDefesa = Number( document.querySelector("#estagioDefSpHp")?.value ?? 0 ) || 0; }
 const bonusDefesa = bonusPorEstagio( tipoMove === "fisico" ? "def" : "defsp", estagioDefesa, proficienciaAtual );
 danoCalculado = Math.max( 0, Math.floor(danoCalculado - bonusDefesa) );
+// A barreira reduz o dano que efetivamente chegará ao HP (após efetividade e Defesa).
+// Não mexe em cura, HP definido (=) ou dano sem modalidade selecionada.
+const resumoBarreira=document.querySelector('#pmp61ResumoDano');
+if(tokenPokemon && ['fisico','especial'].includes(tipoMove)){
+  const tokenSalvo=(await OBR.scene.items.getItems([tokenPokemon.id]))?.[0]||tokenPokemon;
+  const reduzido=pmp61DanoComBarreira(danoCalculado,tokenSalvo,tipoMove);
+  danoCalculado=reduzido.dano;
+  if(resumoBarreira)resumoBarreira.textContent=reduzido.barreira
+    ? `🛡️ ${reduzido.barreira.nome}: ${reduzido.original} → ${reduzido.dano} PV (1/${reduzido.barreira.divisor})`
+    : 'Sem barreira ativa para esta modalidade de dano.';
+}else if(resumoBarreira){
+  resumoBarreira.textContent=tokenPokemon?'Escolha Move Físico ou Especial para considerar as barreiras.':'';
+}
 hpAtual -= danoCalculado; } else if (operador === "=") { hpAtual = valor; } else { alert( "Use -34 para dano, 20 ou +20 para cura, ou =50 para definir o HP." );
 return null; } }
 hpAtual = Math.max( 0, Math.min( hpAtual, hpMax ) );
@@ -11227,6 +11410,7 @@ app.innerHTML = `
               <input id="tipoMoveHpSelecionado" type="hidden" value="neutro">
               <input id="estagioDefHp" type="hidden" value="${Number(token.metadata[`${PREFIX}/buff-def`] ?? 0)}">
               <input id="estagioDefSpHp" type="hidden" value="${Number(token.metadata[`${PREFIX}/buff-defsp`] ?? 0)}">
+              <small id="pmp61ResumoDano" style="display:block;margin:4px 0;font-size:10px;color:#236a48" aria-live="polite"></small>
               <input
                 id="multiplicadorHp"
                 type="hidden"
@@ -11480,7 +11664,7 @@ ativarCalculadoraHp();
 ativarMovimentacaoComVelocidade(token, estagioVelocidade, megaAtivaStatus ? megaDistribuicaoStatus.movimentos : {});
 // Repara imediatamente as fichas antigas com velocidades zeradas, mantendo edições explícitas.
 void pmp54CorrigirMovimentosSalvos(token);
-document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
+document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora,token); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
  : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
 const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
 const campoNivelPokemon=document.querySelector("#nivelPokemon");
@@ -14043,6 +14227,21 @@ app.innerHTML = `
       margin:0 0 5px;
       line-height:1.05;
     ">Buffs / Estágios</h3>
+    ${pmp61HtmlBarreiras(token)}
+    <style>
+      .pmp61Barreiras{margin:0 0 9px;padding:8px;border:1px solid #bcbfc9;border-radius:10px;background:#f8fafc;color:#24364b}
+      .pmp61Titulo{font-size:11px;font-weight:900;text-align:center;margin-bottom:7px}
+      .pmp61Titulo small{font-size:9px;font-weight:600;opacity:.75}
+      .pmp61Grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+      .pmp61Barreira{min-width:0;border:1px solid #d0dbe7;border-radius:8px;padding:5px;background:white}
+      #app .pmp61Botao{width:100%;padding:6px 2px;font-size:9px;min-height:30px;line-height:1.15;white-space:normal}
+      #app .pmp61Botao.ativo{background:#176c4d!important;border-color:#0b5539!important;color:white!important}
+      .pmp61Configuracao{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+      .pmp61Configuracao[hidden]{display:none!important}
+      .pmp61Configuracao label{font-size:9px!important;display:flex;flex-direction:column;gap:2px}
+      #app .pmp61Configuracao select,#app .pmp61Configuracao input{width:100%;min-width:0;min-height:29px;padding:3px;font-size:10px}
+      .pmp61Nota{display:block;margin-top:6px;font-size:9px;opacity:.85;line-height:1.35}
+    </style>
     <div style="
       display:flex;
       justify-content:center;
@@ -14122,6 +14321,7 @@ app.innerHTML = `
 ativarCabecalhoPokemon(token);
 ativarSeletorMovesPokemonPmp(token);
 ativarMove6Pmp(token);
+pmp61AtivarBarreiras(token);
 function atualizarBuffsPagina() { BUFFS.forEach( (buff) => { const campoBuff = document.querySelector(
 `#buff-${buff.id}`
 ); if (!campoBuff) { return; } const estagio = normalizarEstagioBuff( campoBuff.value, buff.id ); const campoBonus = document.querySelector(
