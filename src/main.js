@@ -1,6 +1,7 @@
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
+// V63 — Barreiras compactas, restaurar PP e falha crítica em CD de dano.
 // V61 — Barreiras pessoais manuais no Move 6 + redução real de dano na Calculadora de HP.
 // A duração diminui no FINAL do próprio turno na iniciativa, sem cobrança dupla.
 const PMP61_META_BARREIRAS = `${PREFIX}/pmp61-barreiras-defensivas`;
@@ -40,27 +41,30 @@ function pmp61DanoComBarreira(dano,token,tipo){
 }
 function pmp61HtmlBarreiras(token){
   const ativos=pmp61EstadoBarreiras(token);
-  const cards=PMP61_BARREIRAS.map(b=>{
+  const botoes=PMP61_BARREIRAS.map(b=>{
     const c=ativos[b.id];
-    return `<div class="pmp61Barreira" data-pmp61-card="${b.id}">
-      <button type="button" data-pmp61-toggle="${b.id}" aria-pressed="${c.ativo?'true':'false'}" class="pmp61Botao${c.ativo?' ativo':''}" title="Ativar ou desativar ${b.nome}">${c.ativo?'✅':'⬜'} ${b.nome}</button>
-      <div class="pmp61Configuracao" data-pmp61-opcoes="${b.id}" ${c.ativo?'':'hidden'}>
-        <label>Reduz para
-          <select data-pmp61-divisor="${b.id}" aria-label="Redução de ${b.nome}">
-            <option value="2" ${c.divisor===2?'selected':''}>1/2 do dano</option>
-            <option value="3" ${c.divisor===3?'selected':''}>1/3 do dano</option>
-          </select>
-        </label>
-        <label>Turnos restantes
-          <input type="number" data-pmp61-turnos="${b.id}" min="1" max="99" step="1" value="${c.turnos||5}" aria-label="Turnos restantes de ${b.nome}">
-        </label>
-      </div>
+    return `<button type="button" data-pmp61-toggle="${b.id}" aria-pressed="${c.ativo?'true':'false'}" class="pmp61Botao${c.ativo?' ativo':''}" title="Ativar ou desativar ${b.nome}">${c.ativo?'✅':'⬜'} ${b.nome}</button>`;
+  }).join('');
+  const opcoes=PMP61_BARREIRAS.map(b=>{
+    const c=ativos[b.id];
+    return `<div class="pmp61Configuracao" data-pmp61-opcoes="${b.id}" ${c.ativo?'':'hidden'}>
+      <strong class="pmp61NomeAtivo">${b.nome}</strong>
+      <label class="pmp61CampoCompacto">Redução
+        <select data-pmp61-divisor="${b.id}" aria-label="Redução de ${b.nome}">
+          <option value="2" ${c.divisor===2?'selected':''}>1/2</option>
+          <option value="3" ${c.divisor===3?'selected':''}>1/3</option>
+        </select>
+      </label>
+      <label class="pmp61CampoCompacto">Turnos
+        <input type="number" data-pmp61-turnos="${b.id}" min="1" max="99" step="1" value="${c.turnos||5}" aria-label="Turnos restantes de ${b.nome}">
+      </label>
     </div>`;
   }).join('');
   return `<section id="pmp61Barreiras" data-pmp61-token-id="${token.id}" aria-label="Barreiras defensivas" class="pmp61Barreiras">
-    <div class="pmp61Titulo">🛡️ Barreiras defensivas <small>redução manual · turno próprio</small></div>
-    <div class="pmp61Grade">${cards}</div>
-    <small class="pmp61Nota">Reflect: dano físico · Light Screen: especial · Aurora Veil: ambos. Configure a redução e a duração. Se houver sobreposição, aplica-se somente a proteção mais forte.</small>
+    <div class="pmp61Titulo">🛡️ Barreiras defensivas <small>· duração por turno</small></div>
+    <div class="pmp61Grade">${botoes}</div>
+    <div class="pmp61OpcoesAtivas">${opcoes}</div>
+    <small class="pmp61Nota" title="Reflect protege do dano físico; Light Screen protege do especial; Aurora Veil protege de ambos. Reduções não se acumulam.">Físico · Especial · Ambos — redução mais forte prevalece.</small>
   </section>`;
 }
 function pmp61AtualizarBarreirasNaTela(tokenId,estado){
@@ -182,7 +186,36 @@ async function pmp61DescontarBarreirasFimDoTurno(token){
 // V46 — metadados de ativação voluntária (por token), não alteram a habilidade escolhida.
 const PMP6_MANUAL_HABILIDADE = `${PREFIX}/pmp6-habilidade-amp-manual`;
 const PMP6_FONTES_RECEBIDAS = `${PREFIX}/pmp6-fontes-amp-recebidas`;
-const PMP6_HABILIDADES_MANUAIS = Object.freeze(['Neuroforce','Rivalry','Battery','Dark Aura','Fairy Aura','Sheer Force','Flash Fire']);
+const PMP6_HABILIDADES_CLIMA_MOVIMENTO = Object.freeze(['Swift Swim','Sand Rush','Slush Rush','Chlorophyll','Surge Surfer']);
+const PMP6_HABILIDADES_MANUAIS = Object.freeze(['Neuroforce','Rivalry','Battery','Dark Aura','Fairy Aura','Sheer Force','Flash Fire',...PMP6_HABILIDADES_CLIMA_MOVIMENTO]);
+// Quatro habilidades de clima adicionam 2×Prof à iniciativa e dobram locomoções.
+// Surge Surfer, ligado ao Electric Terrain, dobra a INICIATIVA inteira.
+function pmp64HabilidadeMovimentoAtiva(token){
+  const hab=pmp6HabilidadeAtiva(token);
+  return PMP6_HABILIDADES_CLIMA_MOVIMENTO.includes(hab) && pmp6ManualHabilidadeLigada(token,hab)?hab:'';
+}
+function pmp64BonusIniciativaClima(token){
+  const hab=pmp64HabilidadeMovimentoAtiva(token);
+  return hab && hab!=='Surge Surfer'?2*proficienciaPorNivelPokemonPmp(token):0;
+}
+function pmp64DobraIniciativaClima(token){return pmp64HabilidadeMovimentoAtiva(token)==='Surge Surfer';}
+function pmp64MultiplicadorMovimento(token){return pmp64HabilidadeMovimentoAtiva(token)?2:1;}
+// Ativar/desativar o efeito atualiza um resultado de iniciativa JÁ salvo,
+// sem somar duas vezes o bônus nem depender do botão manual antigo.
+async function pmp64AtualizarIniciativaClimaDoToken(token){
+  if(!token?.id)return;
+  const atualizado=await pegarTokenAtualizado(token.id);
+  if(!atualizado || !dadosIniciativaDoItem(atualizado))return;
+  const bonus=pmp64BonusIniciativaClima(atualizado);
+  const dobrar=pmp64DobraIniciativaClima(atualizado) || atualizado.metadata?.[`${PREFIX}/iniciativa-dobrar`]===true;
+  await recalcularResultadoIniciativaComOpcoes(atualizado.id,{
+    habilidadeAtiva:bonus>0,bonusHabilidade:bonus,dobrarAtiva:dobrar
+  });
+}
+function pmp64NotificarClimaNaFicha(tokenId){
+  const elemento=typeof document!=='undefined'?document.getElementById('pokemonHabilidadeDescricao'):null;
+  if(elemento)elemento.dispatchEvent(new CustomEvent('pmp:atualizacao-clima',{detail:{tokenId}}));
+}
 // Whitelist conferida nas descrições do catálogo PokédexPMP: Moves danosos
 // com efeito adverso adicional no alvo (condição, redução de status ou restrição).
 // Não inclui bônus de dano próprios, recuo, nem redução de status do usuário.
@@ -450,6 +483,19 @@ const PMP6_DEBUFFS_CD = Object.freeze({
   'Topsy-Turvy':{inverter:true},
   'Strength Sap':{estagios:{atq:-1},aviso:'A cura recebida pelo usuário depende da Força do alvo e deve ser resolvida separadamente.'},
 });
+// V62 — Toxic e demais efeitos que causam veneno grave aplicam o estado
+// diretamente, em uma única transação. Não reinicia o dano progressivo
+// se o Pokémon já estiver gravemente envenenado.
+function pmp62AplicarVenenoGrave(meta) {
+  if(!meta || typeof meta!=='object')return false;
+  const chave=chaveDebuff('envenenado');
+  const jaGrave=meta[chave]===true && meta[META_ENVENENADO_GRAVE]===true;
+  if(jaGrave)return false;
+  meta[chave]=true;
+  meta[META_ENVENENADO_GRAVE]=true;
+  delete meta[META_ENVENENADO_TURNOS];
+  return true;
+}
 const PMP6_DEBUFF_NOMES_ESTAGIOS=Object.freeze({atq:'ATQ',atqsp:'ATQSP',def:'DEF',defsp:'DEFSP',vel:'VEL',pres:'PRES',evas:'EVAS'});
 function pmp6DebuffCdPlanejado(move,passou,natural,total,cd,calculo) {
   if(passou||calculo?.sheerForceAtivo||pmp6TipoExecucao(move)!=='cd')return null;
@@ -484,10 +530,18 @@ function pmp6AplicarDebuffsDeCdNoAlvo(alvo,regra,confusaoTurnos) {
   for(const nome of regra.condicoes||[]){
     const status=STATUS_DEBUFFS.find(it=>it.id===nome);
     if(!status)continue;
+    // Toxic: não depender de dois cliques no botão Envenenado.
+    // Vale também para outros Moves que preveem veneno grave.
+    if(nome==='envenenado'&&regra.grave){
+      const jaEnvenenado=debuffAtivoNoToken(alvo,status);
+      if(pmp62AplicarVenenoGrave(m)){
+        alterado=true;
+        detalhes.push(jaEnvenenado?'☠️ Envenenado → GRAVEMENTE ENVENENADO':'☠️ GRAVEMENTE ENVENENADO aplicado automaticamente');
+      }else detalhes.push('☠️ Gravemente Envenenado já ativo (dano progressivo preservado)');
+      continue;
+    }
     if(debuffAtivoNoToken(alvo,status)){
-      if(nome==='envenenado'&&regra.grave && m[META_ENVENENADO_GRAVE]!==true){
-        m[META_ENVENENADO_GRAVE]=true;alterado=true;detalhes.push('Envenenado → GRAVEMENTE ENVENENADO');
-      }else detalhes.push(`${status.nome} já ativo`);
+      detalhes.push(`${status.nome} já ativo`);
       continue;
     }
     m[chaveDebuff(nome)]=true;
@@ -518,12 +572,13 @@ function pmp58ContextoDanoCd(token,move){
 // Formula exibida no Dice+ é a mesma regra aplicada ao dano, incluindo o
 // modificador fixo, queimadura, metade em CD superada e Mestre somente na falha.
 // Dice+ arredonda automaticamente a divisão (/) para baixo.
-function pmp60FormulaDanoCd(c,passou){
+function pmp60FormulaDanoCd(c,passou,critico=false){
   const dados=Number(c?.dados),faces=Number(c?.faces),mod=Number(c?.modDano||0);
   if(!Number.isInteger(dados)||dados<1||!Number.isInteger(faces)||faces<2||!Number.isInteger(mod))
     throw new Error('Dados ou modificador de dano inválidos.');
   if(passou&&!c.sucessoMetade)return null;
-  const base=`${dados}d${faces}${mod>0?`+${mod}`:mod<0?String(mod):''}`;
+  const quantidade=critico&&!passou ? dados*2 : dados;
+  const base=`${quantidade}d${faces}${mod>0?`+${mod}`:mod<0?String(mod):''}`;
   let formula=base;
   if(c.queimado)formula=`(${formula})/2`;
   if(passou)formula=`(${formula})/2`;
@@ -564,9 +619,9 @@ async function pmp58RolarDanoCd(atacanteId){
     }
     // A metade é calculada pelo PRÓPRIO Dice+, visível para todos na rolagem.
     // Exemplo: Flamethrower 3d10+2; sucesso = (3d10+2)/2, arredondado abaixo.
-    const formula=pmp60FormulaDanoCd(c,p.passou);
+    const formula=pmp60FormulaDanoCd(c,p.passou,p.critico===true);
     if(!formula)throw new Error('Este Move não prevê dano automático no sucesso da CD.');
-    const nome=`Dano ${e.move.id} · ${p.alvoNome} · ${p.passou?'PASSOU CD: METADE':'FALHOU CD: INTEIRO'}`;
+    const nome=`Dano ${e.move.id} · ${p.alvoNome} · ${p.critico?'FALHA CRÍTICA: DADOS ×2':p.passou?'PASSOU CD: METADE':'FALHOU CD: INTEIRO'}`;
     const primeiro=await rolarNoDicePlusComResultado(formula,nome,'Move 6 · CD · Dano 1');
     if(primeiro===null)return {concluido:false,texto:'🎲 Dano da CD cancelado no Dice+. A salvaguarda e o PP permanecem registrados; clique em TENTAR DANO DA CD.'};
     let segundo=null,valor=primeiro;
@@ -585,7 +640,7 @@ async function pmp58RolarDanoCd(atacanteId){
       const atual=pmp58ContextoDanoCd(atualizado,e.move);
       if(!atual||atual.status!=='pendente'||atual.alvoId!==p.alvoId)
         throw new Error('A CD já foi modificada; dano não aplicado novamente.');
-      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base,formulaDano:formula};
+      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base,formulaDano:formula,critico:p.critico===true};
     });
     let efeitos='';
     if(c.eletromorphosisAtiva){
@@ -615,7 +670,7 @@ async function pmp58RolarDanoCd(atacanteId){
     const sequencia=segundo===null?`${primeiro}`:`${primeiro} / ${segundo} → ${valor} (${c.vantagemDados?'maior':'menor'})`;
     const texto=`🎲 DANO AUTOMÁTICO — ${e.move.id} contra ${p.alvoNome}\n`+
       `Dice+: ${formula} → ${sequencia}. O modificador ${c.modDano>=0?'+':''}${c.modDano} já está INCLUÍDO na rolagem.\n`+
-      `CD ${p.cd}: ${p.passou?'✅ PASSOU → METADE DO DANO, ARREDONDADA PARA BAIXO':'❌ FALHOU → DANO COMPLETO'}.\n`+
+      `CD ${p.cd}: ${p.critico?'💥 FALHA CRÍTICA → DADOS DE DANO DOBRADOS':p.passou?'✅ PASSOU → METADE DO DANO, ARREDONDADA PARA BAIXO':'❌ FALHOU → DANO COMPLETO'}.\n`+
       `💥 DANO FINAL: ${quantidade.dano}${!p.passou&&c.bonusMestreCDFalha?' (inclui +'+c.bonusMestreCDFalha+' Mestre à Distância)':''}.`+
       `${efeitos}\nℹ️ O dano foi rolado, mas os PV do alvo não são descontados automaticamente por esta função.`;
     return {concluido:true,texto,dano:quantidade.dano};
@@ -687,7 +742,8 @@ async function pmp6ResolverAlvoCd(alvoId) {
     const total=segundo===null?primeiro:Math.min(primeiro,segundo);
     const natural=total-bonus;
     const falhaCritica=!cdSemCritico && natural<=pmp6LimiteFalhaCriticaCd(atacante);
-    const passou=!falhaCritica && total>=calculo.cd;
+    // Regra PMP da mesa: empate com a CD NÃO resiste ao efeito.
+    const passou=!falhaCritica && total>calculo.cd;
     // V50: uma única atualização reúne gasto de PP e efeito no ALVO.
     // Não aplica penalidades após sucesso, ao cancelar Dice+ ou na CD secundária de BA.
     const regraDebuff=pmp6DebuffCdPlanejado(estadoAtual.move,passou,natural,total,calculo.cd,calculo);
@@ -703,7 +759,7 @@ async function pmp6ResolverAlvoCd(alvoId) {
     }
     const danoPendenteCd=calculo.danoDisponivel ? {
       atacanteId:idAtacante,moveId:estadoAtual.move.id,alvoId:String(alvoId),alvoNome:nomeAlvo,
-      cd:calculo.cd,passou,consumirGema:estado.consumirGema===true,status:'pendente'
+      cd:calculo.cd,passou,critico:falhaCritica,natural,consumirGema:estado.consumirGema===true,status:'pendente'
     } : null;
     let ppRestante=estadoAtual.atual,resultadoDebuff=null;
     await OBR.scene.items.updateItems([idAtacante,...(regraDebuff?[alvoId]:[])],itens=>{
@@ -5387,9 +5443,7 @@ const botaoRolar = document.querySelector("#rolarIniciativa");
 const campoIniciativa = document.querySelector("#iniciativa");
 const campoDestreza = document.querySelector("#treinador-mod-des") || document.querySelector("#mod-des");
 const campoProficiencia = document.querySelector("#treinadorProficiencia") || document.querySelector("#proficiencia");
-const campoHabilidade = document.querySelector("#iniciativaHabilidade");
 const campoDobrar = document.querySelector("#iniciativaDobrar");
-const botaoHabilidade = document.querySelector("#botaoIniciativaHabilidade");
 const botaoDobrar = document.querySelector("#botaoIniciativaDobrar");
 const botaoAbrirPainel = document.querySelector("#abrirApresentadorIniciativa");
 const botaoRemoverIniciativa = document.querySelector("#removerDaIniciativa");
@@ -5403,13 +5457,14 @@ if (!botaoAvancarTurno && botaoRemoverIniciativa?.parentElement) {
   botaoAvancarTurno.style.cssText = "min-width:38px;min-height:36px;padding:5px 7px;font-size:13px;cursor:pointer";
   botaoRemoverIniciativa.parentElement.insertBefore(botaoAvancarTurno, botaoRemoverIniciativa);
 }
-if (!botaoRolar || !campoIniciativa || !campoDestreza || !campoHabilidade || !campoDobrar || !botaoHabilidade || !botaoDobrar) return;
+if (!botaoRolar || !campoIniciativa || !campoDestreza || !campoDobrar || !botaoDobrar) return;
 const numeroCampo = (valor) => {
   const numero = Number(String(valor ?? "").trim().replace(",", "."));
   return Number.isNaN(numero) ? 0 : numero;
 };
 const proficienciaAtual = () => numeroCampo(campoProficiencia?.value);
-const bonusHabilidadeFinal = () => campoHabilidade.value === "1" ? proficienciaAtual() * 2 : 0;
+const bonusHabilidadeFinal = () => pmp64BonusIniciativaClima(token);
+const dobrarFinal = () => campoDobrar.value === '1' || pmp64DobraIniciativaClima(token);
 const iniciativaParaRolagem = () => {
   const destreza = numeroCampo(campoDestreza.value);
   const proficiencia = proficienciaAtual();
@@ -5420,8 +5475,7 @@ const iniciativaParaRolagem = () => {
   return destreza + bonusVelocidade + bonusAlerta;
 };
 const atualizarVisual = () => {
-  campoIniciativa.value = String(iniciativaParaRolagem());
-  botaoHabilidade.classList.toggle("ativo", campoHabilidade.value === "1");
+  campoIniciativa.value=String((iniciativaParaRolagem()+bonusHabilidadeFinal())*(dobrarFinal()?2:1));
   botaoDobrar.classList.toggle("ativo", campoDobrar.value === "1");
 };
 const salvarEstado = () => {
@@ -5430,9 +5484,9 @@ const salvarEstado = () => {
 };
 const atualizarTotalJaRolado = async () => {
   await recalcularResultadoIniciativaComOpcoes(token.id, {
-    habilidadeAtiva: campoHabilidade.value === "1",
-    bonusHabilidade: proficienciaAtual() * 2,
-    dobrarAtiva: campoDobrar.value === "1"
+    habilidadeAtiva: bonusHabilidadeFinal()>0,
+    bonusHabilidade: bonusHabilidadeFinal(),
+    dobrarAtiva: dobrarFinal()
   });
 };
 const alternar = async (campo, afetaTotalApresentador = false) => {
@@ -5447,7 +5501,6 @@ if (campoProficiencia) {
   campoProficiencia.addEventListener("input", atualizarVisual);
   campoProficiencia.addEventListener("change", atualizarVisual);
 }
-botaoHabilidade.addEventListener("click", () => alternar(campoHabilidade, true));
 botaoDobrar.addEventListener("click", () => alternar(campoDobrar, true));
 botaoRolar.addEventListener("click", async () => {
   const formula = formulaSalvaguarda(iniciativaParaRolagem());
@@ -5455,7 +5508,7 @@ botaoRolar.addEventListener("click", async () => {
   const resultadoDado = await rolarNoDicePlusComResultado(formula, "Iniciativa");
   if (resultadoDado === null) return;
   const bonusHabilidade = bonusHabilidadeFinal();
-  const dobrado = campoDobrar.value === "1";
+  const dobrado = dobrarFinal();
   const totalFinal = (resultadoDado + bonusHabilidade) * (dobrado ? 2 : 1);
   await salvarResultadoIniciativa(token, totalFinal, {
     rolagemBase: resultadoDado,
@@ -5475,6 +5528,8 @@ if (botaoAvancarTurno) {
   });
 }
 if (botaoRemoverIniciativa) botaoRemoverIniciativa.addEventListener("click", async () => { await removerDaIniciativa(token.id); });
+// O botão de habilidade fica junto à descrição, mas atualiza esta mesma tela.
+document.getElementById('pokemonHabilidadeDescricao')?.addEventListener('pmp:atualizacao-clima', atualizarVisual);
 atualizarVisual();
 }
 function criarBuffs( valores, proficiencia ) { return BUFFS.map( (buff) => { const estagio = normalizarEstagioBuff( valores[buff.id], buff.id ); const bonus = buff.id === "crit" ? faixaCritico(estagio) : bonusPorEstagio( buff.id, estagio, proficiencia );
@@ -5612,6 +5667,7 @@ function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMe
     if (bonusMega) partes.push(`Mega +${formatarDecimal(bonusMega)}`);
     if (bonusMobilidade) partes.push("Mobilidade +3 m");
     if (bonusVelocidade) partes.push(`VEL ${bonusVelocidade > 0 ? "+" : ""}${formatarDecimal(bonusVelocidade)}`);
+    if (pmp64MultiplicadorMovimento(token)>1 && base>0)partes.push(`${pmp64HabilidadeMovimentoAtiva(token)} ×2`);
     if (movimentoReduzidoPorSonolento) partes.push("SONOLENTO ÷2");
     meta.textContent = partes.join(" · ");
   };
@@ -5625,7 +5681,8 @@ function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMe
     if (base === null) { campo.value = ""; atualizarMeta(campo, meta, chave); return; }
     const bonusMega = (Number(movimentosMega?.[chave]) || 0) * MEGA_PASSO_MOVIMENTO;
     const totalNormal = movimentoComVelocidade(base + bonusMega + bonusMobilidade, estagioVelocidade);
-    const totalExibido = movimentoReduzidoPorSonolento ? Math.max(0, totalNormal / 2) : totalNormal;
+    const totalClima=base>0?totalNormal*pmp64MultiplicadorMovimento(token):totalNormal;
+    const totalExibido = movimentoReduzidoPorSonolento ? Math.max(0, totalClima / 2) : totalClima;
     campo.value = formatarDecimal(totalExibido);
     atualizarMeta(campo, meta, chave);
   };
@@ -5661,6 +5718,13 @@ function ativarMovimentacaoComVelocidade( token, estagioVelocidade, movimentosMe
       mostrarTotal(campo, meta, chave);
     });
     campo.addEventListener("keydown", (evento) => { if (evento.key === "Enter") { evento.preventDefault(); campo.blur(); } });
+  });
+  // Reaplica os multiplicadores à vista sem salvar totais como valores-base.
+  document.getElementById('pokemonHabilidadeDescricao')?.addEventListener('pmp:atualizacao-clima',()=>{
+    for(const {id,metaId,chave} of CAMPOS_MOVIMENTACAO){
+      const campo=document.getElementById(id),meta=document.getElementById(metaId);
+      if(campo && document.activeElement!==campo)mostrarTotal(campo,meta,chave);
+    }
   });
 }
 function pegarMovimentoBase(campoId) { const campo = document.querySelector(
@@ -10825,7 +10889,12 @@ function ativarSeletorHabilidadePokemonPmp(token) {
         'Dark Aura':'Ative para disponibilizar +1 AMP a ataques do tipo SOMBRIO próximos.',
         'Fairy Aura':'Ative para disponibilizar +1 AMP a ataques do tipo FADA próximos.',
         'Sheer Force':'Ative para sacrificar o efeito secundário elegível e ganhar +1 AMP nos Moves danosos compatíveis. Desativada: os efeitos secundários continuam normais.',
-        'Flash Fire':'Ative depois de receber um Move de Fogo. Enquanto ativa, aumenta os DADOS dos seus Moves de Fogo em 50% (1 dado: rerrolagem). Desligue ao sair de batalha.'
+        'Flash Fire':'Ative depois de receber um Move de Fogo. Enquanto ativa, aumenta os DADOS dos seus Moves de Fogo em 50% (1 dado: rerrolagem). Desligue ao sair de batalha.',
+        'Swift Swim':'Ative enquanto chover: deslocamentos ×2 e iniciativa +2×Prof. Desative quando a chuva acabar.',
+        'Sand Rush':'Ative durante Tempestade de Areia: deslocamentos ×2 e iniciativa +2×Prof. Desative ao terminar o clima.',
+        'Slush Rush':'Ative durante Granizo: deslocamentos ×2 e iniciativa +2×Prof. Desative ao terminar o clima.',
+        'Chlorophyll':'Ative sob luz solar intensa: deslocamentos ×2 e iniciativa +2×Prof. Desative ao terminar o clima.',
+        'Surge Surfer':'Ative em Electric Terrain: deslocamentos ×2 e iniciativa total ×2; desative quando sair do terreno.'
       }[h]||'';
     }
     const temStance=pmp51EhAegislash(token);
@@ -10863,7 +10932,10 @@ function ativarSeletorHabilidadePokemonPmp(token) {
         for(const item of itens)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')Object.assign(item.metadata,patch);
       });
       Object.assign(token.metadata,patch);
-      aviso.textContent='✓ Amplificação salva; o Move 6 usará a configuração atual.';
+      // Atualizar os campos da ficha e a iniciativa ao ligar/desligar o clima.
+      pmp64NotificarClimaNaFicha(token.id);
+      try{await pmp64AtualizarIniciativaClimaDoToken(token);}catch(err){console.warn('Atualização de iniciativa do clima:',err);}
+      aviso.textContent='✓ Habilidade salva; bônus de iniciativa e deslocamento atualizados quando aplicáveis.';
       document.getElementById('pmp6Card')?.dispatchEvent(new CustomEvent('pmp:habilidade-amp-atualizada',{detail:{tokenId:token.id}}));
     }catch(erro){aviso.textContent=`Erro ao salvar ativação: ${erro?.message||erro}`;}
     finally{ocupadoAmp=false;atualizarBotoesAmp();}
@@ -10964,6 +11036,8 @@ function ativarSeletorHabilidadePokemonPmp(token) {
       atual = habilidade;
       atualizarNome();
       atualizarBotoesAmp();
+      pmp64NotificarClimaNaFicha(token.id);
+      try{await pmp64AtualizarIniciativaClimaDoToken(token);}catch(err){console.warn('Iniciativa após troca de habilidade:',err);}
       aviso.textContent = habilidade ? `✓ ${habilidade} salva. Clique no nome para ver o efeito.` : '✓ Habilidade removida.';
       fechar(true);
     } catch (erro) {
@@ -11223,9 +11297,7 @@ ATRIBUTOS.forEach((atributo) => {
 // V53: somente o talento Alerta concede +5 na iniciativa do Pokémon.
 // O botão de ativação manual foi removido, inclusive das fichas antigas.
 const iniciativaAlerta = pmp52TalentoAlerta(token);
-const iniciativaHabilidade = token.metadata[
-`${PREFIX}/iniciativa-habilidade`
-] === true;
+// O controle manual "Habilidade" foi removido: ativação fica na descrição da habilidade.
 const iniciativaDobrar = token.metadata[
 `${PREFIX}/iniciativa-dobrar`
 ] === true;
@@ -11425,7 +11497,7 @@ app.innerHTML = `
                   type="text"
                   value="${esc(iniciativa)}"
                   readonly
-                  title="Bônus do dado = DES + (VEL × Prof) + Alerta. Habilidade e Dobrar alteram apenas o total no apresentador."
+                  title="DES + (VEL × Prof) + Alerta, com bônus de clima ativo. Dobrar afeta o total final."
                 >
                 <button
                   id="rolarIniciativa"
@@ -11457,15 +11529,6 @@ app.innerHTML = `
                   "
                 >✕</button>
                 <button
-                  id="botaoIniciativaHabilidade"
-                  class="iniciativaCheck ${iniciativaHabilidade ? "ativo" : ""}"
-                  type="button"
-                  title="Habilidade: +2x Prof no TOTAL mostrado no apresentador"
-                >
-                  <span class="iniciativaCheckBolinha">✓</span>
-                  <span>Habilidade</span>
-                </button>
-                <button
                   id="botaoIniciativaDobrar"
                   class="iniciativaCheck ${iniciativaDobrar ? "ativo" : ""}"
                   type="button"
@@ -11475,11 +11538,6 @@ app.innerHTML = `
                   <span>Dobrar</span>
                 </button>
               </div>
-              <input
-                id="iniciativaHabilidade"
-                type="hidden"
-                value="${iniciativaHabilidade ? "1" : "0"}"
-              >
               <input
                 id="iniciativaDobrar"
                 type="hidden"
@@ -11669,7 +11727,7 @@ document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", as
 const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
 const campoNivelPokemon=document.querySelector("#nivelPokemon");
 if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = false; // limpa o botão manual legado: só o talento concede Alerta
-const iniciativaHabilidadeAtiva = document .querySelector("#iniciativaHabilidade") ?.value === "1"; const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
+const iniciativaHabilidadeAtiva = false; // remove qualquer ativação manual legada const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
   const statusTela = Number(String(document.querySelector(`#status-${atributo}`)?.value ?? "").trim().replace(",", "."));
   const bonusStatusMega = megaAtivaStatus ? (Number(megaDistribuicaoStatus.atributos?.[atributo]) || 0) : 0;
   const bonusTalentos=bonusAtributosTalentosPmp(token)[atributo]||0;
@@ -11835,6 +11893,7 @@ function htmlCampoMovePokemonPmp(token, numero, categoriaInicial, ehAtaque) {
           <button id="golpe${n}PPMenos" type="button" class="pmpMovePpAjuste" title="Gastar 1 PP" aria-label="Diminuir 1 PP do Move ${n}">−</button>
           <output id="golpe${n}PPValor" aria-live="polite">${e.ilimitado ? '∞' : (e.atual === null ? '—' : e.atual)}${e.ilimitado ? '' : ' / ' + (e.max === null ? '—' : e.max)}</output>
           <button id="golpe${n}PPMais" type="button" class="pmpMovePpAjuste" title="Recuperar 1 PP" aria-label="Aumentar 1 PP do Move ${n}">+</button>
+          <button id="golpe${n}PPRestaurar" type="button" class="pmpMovePpRestaurar" title="Restaurar todos os PP do Move ${n}" aria-label="Restaurar todos os PP do Move ${n}">↻ PP</button>
           <label class="pmpMoveVantagemWrap" title="Rolar o dano duas vezes e usar o maior resultado">
             <input id="golpe${n}Vantagem" type="checkbox" class="pmpMoveVantagemCheck" ${e.vantagem ? 'checked' : ''}>
             <span>Vant</span>
@@ -11861,6 +11920,7 @@ function htmlSeletorMovesPokemonPmp() {
       #app .pmpMovePpGrupo strong{font-size:10px;padding-right:2px;}
       #app .pmpMovePpGrupo output{display:inline-block;min-width:42px;text-align:center;font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;}
       #app .pmpMovePpGrupo button.pmpMovePpAjuste{flex:0 0 27px;width:27px;min-width:27px;min-height:29px!important;height:29px!important;padding:2px!important;font-size:14px!important;}
+      #app .pmpMovePpGrupo button.pmpMovePpRestaurar{width:auto;min-width:43px;min-height:29px!important;height:29px!important;padding:2px 4px!important;font-size:9px!important;font-weight:900!important;}
       #app .pmpMoveVantagemWrap{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:2px 8px;border:1px solid #202020;border-radius:9px;background:#fff;color:#111;font-size:10px;font-weight:900;cursor:pointer;user-select:none;white-space:nowrap;}
       #app .pmpMoveVantagemCheck{margin:0;accent-color:#b71c1c;cursor:pointer;}
       #app .pmpMoveCategoria{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;flex-wrap:nowrap;}
@@ -11990,7 +12050,7 @@ function ativarSeletorMovesPokemonPmp(token) {
     const campoNome = el(`golpe${n}Nome`), nome = el(`golpe${n}NomeEscolhido`);
     const resumo = el(`golpe${n}Resumo`), descricao = el(`golpe${n}Descricao`);
     const ppValor = el(`golpe${n}PPValor`), menos = el(`golpe${n}PPMenos`);
-    const mais = el(`golpe${n}PPMais`), vantagem = el(`golpe${n}Vantagem`);
+    const mais = el(`golpe${n}PPMais`), restaurar = el(`golpe${n}PPRestaurar`), vantagem = el(`golpe${n}Vantagem`);
     const aviso = el(`golpe${n}PPAviso`), lupa = el(`golpe${n}AbrirPesquisa`);
     if (![campoNome,nome,resumo,descricao,ppValor,menos,mais,vantagem,aviso,lupa].every(Boolean)) return;
     campoNome.value = estado.nome;
@@ -12001,6 +12061,7 @@ function ativarSeletorMovesPokemonPmp(token) {
     const temPp = !!info && Number.isInteger(estado.max);
     menos.disabled = ocupado || !temPp || estado.atual <= 0;
     mais.disabled = ocupado || !temPp || estado.atual >= estado.max;
+    if(restaurar)restaurar.disabled = ocupado || !temPp || estado.atual >= estado.max;
     vantagem.checked = !!estado.vantagem;
     vantagem.disabled = ocupado;
     nome.disabled = ocupado;
@@ -12093,6 +12154,11 @@ function ativarSeletorMovesPokemonPmp(token) {
     });
     el(`golpe${n}PPMais`)?.addEventListener('click', () => {
       const e=estados.get(n);if(Number.isInteger(e.max)) persistir(n,{id:e.id,atual:e.atual+1},'PP recuperado.');
+    });
+    el(`golpe${n}PPRestaurar`)?.addEventListener('click', () => {
+      const e=estados.get(n);
+      if(!ocupado && e.id && Number.isInteger(e.max) && e.atual<e.max)
+        persistir(n,{id:e.id,atual:e.max},`✓ Todos os PP do Move ${n} restaurados.`);
     });
     el(`golpe${n}Vantagem`)?.addEventListener('change', async (evento) => {
       if (ocupado || !uiAtual()) return;
@@ -13000,7 +13066,7 @@ function htmlMove6Pmp(token) {
         <button id="pmp6Lupa" type="button" class="pmp6Lupa" ${e.move?'hidden':''} aria-label="Pesquisar todos os Moves">🔎</button>
       </div>
       <div id="pmp6Dados" ${e.move?'':'hidden'}>
-        <div class="pmp6LinhaInfo"><strong id="pmp6Tipo"></strong><strong id="pmp6PP"></strong></div>
+        <div class="pmp6LinhaInfo"><strong id="pmp6Tipo"></strong><span class="pmp63PPControles"><strong id="pmp6PP"></strong><button type="button" id="pmp6RestaurarPP" title="Restaurar todos os PP do Move 6" aria-label="Restaurar todos os PP do Move 6">↻ PP</button></span></div>
         <div id="pmp6ModoEscolha" class="pmp6ModoEscolha" hidden>
           <span>COMO USAR ESTE MOVE?</span>
           <div><button type="button" data-pmp6-modalidade="corpo">👊 CORPO A CORPO</button>
@@ -13064,6 +13130,8 @@ const ESTILO_PMP6 = `<style>
  #app .pmp6HabFontes button[aria-pressed="true"],#app #pmp6HabAtivar[aria-pressed="true"]{background:#136fbe!important;color:#fff!important;border-color:#0ac0ff!important;box-shadow:0 0 0 2px #15bbf2!important}
  #app.temaEscuroFicha .pmp6HabControle,#app.temaEscuroFicha .pmp6HabFontes{background:#0a2039!important;color:#f4fbff!important;border-color:#1abaff!important}
 
+ #app .pmp63PPControles{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;}
+ #app #pmp6RestaurarPP{width:auto!important;min-height:24px!important;padding:2px 6px!important;font-size:9px!important;font-weight:900!important;}
  #app .pmp6Card{border:2px solid #1389de!important;border-radius:13px!important;margin:10px 0 12px!important;padding:0!important;overflow:hidden;}
  #app .pmp6Card>summary{padding:13px 10px!important;background:#eaf6ff!important;color:#064273!important;font-size:12px!important;font-weight:1000!important;cursor:pointer;text-align:center;}
  #app .pmp6Interior{padding:10px!important;}
@@ -13159,6 +13227,7 @@ function ativarMove6Pmp(token) {
   const bloquear=valor=>{
     ocupado=valor;
     q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);
+    q('pmp6RestaurarPP').disabled=valor||!atual.move||atual.ilimitado||atual.atual>=atual.max;
     const cdDireta=pmp6TipoExecucao(atual.move)==='cd';
     const estadoDanoCd=cdDireta?pmp58ContextoDanoCd(token,atual.move):null;
     q('pmp6RolarDano').disabled=valor||!atual.move||!pmp6TemDadosDano(atual.move,nivelPokemonPmp(token))
@@ -13302,6 +13371,25 @@ function ativarMove6Pmp(token) {
     });
     Object.assign(token.metadata,patch);
   };
+  q('pmp6RestaurarPP').addEventListener('click',async()=>{
+    if(ocupado)return;
+    bloquear(true);
+    try{
+      const novo=await pegarTokenAtualizado(token.id);
+      if(!novo||novo.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha de Pokémon não encontrada.');
+      const estado=pmp6Estado(novo);
+      if(!estado.move||estado.ilimitado){informar('Este Move não precisa restaurar PP.');return;}
+      if(estado.atual>=estado.max){informar('Os PP já estão completos.');return;}
+      await OBR.scene.items.updateItems([token.id],itens=>{
+        const ficha=itens.find(it=>String(it.id)===String(token.id));
+        if(!ficha||ficha.metadata?.[PMP6_ID]!==estado.id)throw new Error('O Move foi alterado; restauração cancelada.');
+        ficha.metadata[PMP6_PP]=estado.max;
+      });
+      token.metadata[PMP6_PP]=estado.max;
+      informar(`↻ ${estado.move.id}: PP restaurado para ${estado.max}/${estado.max}.`);
+    }catch(err){informar('Não foi possível restaurar PP: '+String(err?.message||err));}
+    finally{bloquear(false);renderizar();}
+  });
   q('pmp6CancelarAlvo').addEventListener('click',()=>pmp6CancelarSelecaoCd());
   q('pmp51CancelarCura').addEventListener('click',()=>pmp51CancelarCura());
   q('pmp6UsarGema').addEventListener('change',evento=>{
@@ -14229,18 +14317,20 @@ app.innerHTML = `
     ">Buffs / Estágios</h3>
     ${pmp61HtmlBarreiras(token)}
     <style>
-      .pmp61Barreiras{margin:0 0 9px;padding:8px;border:1px solid #bcbfc9;border-radius:10px;background:#f8fafc;color:#24364b}
-      .pmp61Titulo{font-size:11px;font-weight:900;text-align:center;margin-bottom:7px}
-      .pmp61Titulo small{font-size:9px;font-weight:600;opacity:.75}
-      .pmp61Grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-      .pmp61Barreira{min-width:0;border:1px solid #d0dbe7;border-radius:8px;padding:5px;background:white}
-      #app .pmp61Botao{width:100%;padding:6px 2px;font-size:9px;min-height:30px;line-height:1.15;white-space:normal}
+      #app .pmp61Barreiras{margin:0 0 7px!important;padding:6px 7px!important;border:1px solid #bcbfc9;border-radius:9px;background:#f8fafc;color:#24364b}
+      #app .pmp61Titulo{font-size:10px;font-weight:900;text-align:center;margin:0 0 5px!important}
+      #app .pmp61Titulo small{font-size:8px;font-weight:600;opacity:.75}
+      #app .pmp61Grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+      #app .pmp61Botao{width:100%;min-width:0;min-height:29px!important;padding:3px 2px!important;font-size:9px!important;line-height:1.15!important;white-space:normal}
       #app .pmp61Botao.ativo{background:#176c4d!important;border-color:#0b5539!important;color:white!important}
-      .pmp61Configuracao{display:flex;flex-direction:column;gap:5px;margin-top:6px}
-      .pmp61Configuracao[hidden]{display:none!important}
-      .pmp61Configuracao label{font-size:9px!important;display:flex;flex-direction:column;gap:2px}
-      #app .pmp61Configuracao select,#app .pmp61Configuracao input{width:100%;min-width:0;min-height:29px;padding:3px;font-size:10px}
-      .pmp61Nota{display:block;margin-top:6px;font-size:9px;opacity:.85;line-height:1.35}
+      #app .pmp61OpcoesAtivas{display:grid;gap:3px;margin-top:4px}
+      #app .pmp61Configuracao{display:flex!important;align-items:center;justify-content:space-between;gap:5px;min-height:29px;padding:3px 5px;border:1px solid #d0dbe7;border-radius:6px;background:white}
+      #app .pmp61Configuracao[hidden]{display:none!important}
+      #app .pmp61NomeAtivo{font-size:9px;flex:1 1 auto;min-width:65px}
+      #app .pmp61CampoCompacto{font-size:9px!important;display:inline-flex!important;flex:0 0 auto;align-items:center;gap:3px!important;white-space:nowrap}
+      #app .pmp61Configuracao select{width:50px!important;min-width:50px!important;height:25px!important;min-height:25px!important;padding:2px!important;font-size:10px!important}
+      #app .pmp61Configuracao input{width:42px!important;min-width:42px!important;height:25px!important;min-height:25px!important;padding:2px 4px!important;font-size:10px!important;text-align:center}
+      #app .pmp61Nota{display:block;margin-top:4px;font-size:8px;opacity:.85;line-height:1.25;text-align:center}
     </style>
     <div style="
       display:flex;
@@ -17665,10 +17755,13 @@ function mostrarFichaPokemonDebuffs(token) {
         <span style="font-size:8px;font-weight:900;">${ativos.size} ATIVO${ativos.size === 1 ? "" : "S"}</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">${cards}</div>
+      <button id="pmp62AplicarVenenoGrave" type="button" ${envenenadoGrave?'disabled':''} style="width:100%;margin-top:8px;border:1px solid #8033a3;border-radius:9px;padding:8px;background:${envenenadoGrave?'#e1cceb':'#f4e7fa'};color:#50206e;font-weight:900;font-size:10px;cursor:pointer;">
+        ${envenenadoGrave?'☠️ GRAVEMENTE ENVENENADO ATIVO':'☠️ APLICAR GRAVEMENTE ENVENENADO (TOXIC) — 1 CLIQUE'}
+      </button>
       <button id="limparDebuffsPokemon" type="button" style="width:100%;margin-top:8px;font-weight:900;">LIMPAR TODOS</button>
       <div style="margin-top:8px;border:1px solid #202020;border-radius:9px;padding:8px;background:#fff7f4;font-size:8px;line-height:1.35;font-weight:800;color:#333;">
         <strong style="display:block;color:#7b1fa2;font-size:9px;margin-bottom:3px;">☠️ ENVENENADO — AUTOMÁTICO</strong>
-        Ao finalizar o turno, sofre dano sem tipo igual à metade do próprio nível, arredondada para baixo. Clique em <b>Envenenado</b> uma segunda vez para torná-lo <b>Gravemente Envenenado</b>: o dano passa a ser cumulativo, multiplicando essa metade pelo número de turnos consecutivos sob a condição.
+        Ao finalizar o turno, sofre dano sem tipo igual à metade do próprio nível, arredondada para baixo. <b>Toxic</b> aplica <b>Gravemente Envenenado</b> diretamente quando o alvo falha na CD. Para aplicação manual, use o botão <b>Gravemente Envenenado (Toxic) — 1 clique</b> acima. O dano grave é cumulativo e aumenta conforme os turnos consecutivos sob a condição.
         <div style="height:1px;background:#202020;margin:7px 0;"></div>
         <strong style="display:block;color:#c62828;font-size:9px;margin-bottom:3px;">🔥 QUEIMADO — AUTOMÁTICO</strong>
         Moves FÍSICOS causam metade do dano total, arredondado para baixo. Ao finalizar o turno deste Pokémon no indicador de iniciativa, ele perde HP igual ao próprio bônus de Proficiência.
@@ -17704,6 +17797,28 @@ function mostrarFichaPokemonDebuffs(token) {
     const evasao = Number(atual.metadata?.[`${PREFIX}/buff-evas`] ?? 0) || 0;
     await criarStatusNoToken(atual, hpAtual, hpMax, caBase + evasao);
   };
+  // Aplicação direta da condição Toxic, sem passar pelo ciclo
+  // Envenenado → Envenenado Grave do botão genérico.
+  document.querySelector("#pmp62AplicarVenenoGrave")?.addEventListener("click",async(evento)=>{
+    const botao=evento.currentTarget;
+    if(botao.disabled)return;
+    botao.disabled=true;
+    try{
+      await OBR.scene.items.updateItems([token.id],itens=>{
+        for(const item of itens){
+          if(item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;
+          pmp62AplicarVenenoGrave(item.metadata);
+        }
+      });
+      pmp62AplicarVenenoGrave(token.metadata);
+      await atualizarHud();
+      const atualizado=await pegarTokenAtualizado(token.id);
+      if(atualizado)mostrarFichaPokemonDebuffs(atualizado);
+    }catch(erro){
+      console.error('Erro ao aplicar Gravemente Envenenado (Toxic):',erro);
+      botao.disabled=false;
+    }
+  });
   document.querySelectorAll(".botaoDebuffPokemon").forEach((botao) => botao.addEventListener("click", async () => {
     const id = botao.dataset.debuff;
     const status = STATUS_DEBUFFS.find((item) => item.id === id);
@@ -18476,10 +18591,8 @@ function htmlTalentosPokemonCatalogo(token) {
     .pmpTalGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px;}
     .pmpTalCard{min-width:0;border:1px solid #d6a5a5;border-radius:10px;padding:8px;background:#fffafa;}
     .pmpTalTopo{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;font-size:11px;font-weight:900;}
-    #app .pmpTalBuscar{min-height:30px!important;padding:5px 8px!important;font-size:10px!important;}
-    #app .pmpTalNome{margin-top:6px;width:100%;min-height:32px!important;padding:5px!important;text-align:left!important;font-size:11px!important;overflow-wrap:anywhere;}
-    #app .pmpTalRemover{min-height:27px!important;padding:3px 7px!important;font-size:10px!important;}
-    .pmpTalDescricao{white-space:pre-line;overflow-wrap:anywhere;background:#fff;padding:8px;border:1px solid #e9baba;border-radius:8px;font-size:11px;line-height:1.5;margin-top:6px;}
+    #app .pmpTalNome{width:100%;min-height:35px!important;padding:7px!important;text-align:center!important;font-size:11px!important;font-weight:800!important;overflow-wrap:anywhere;}
+    .pmpTalResumo{white-space:pre-line;overflow:auto;max-height:110px;background:#fff;padding:8px;border:1px solid #d4dce7;border-radius:8px;font-size:11px;line-height:1.45;margin:5px 0;}
     .pmpTalOverlay{display:none;position:fixed;inset:0;z-index:1000026;background:#101827c9;padding:10px;align-items:center;justify-content:center;}
     .pmpTalOverlay.aberto{display:flex;}
     .pmpTalModal{width:100%;max-width:500px;max-height:92vh;display:flex;flex-direction:column;padding:12px;background:white;color:#182a40;border:2px solid #c62828;border-radius:12px;}
@@ -18489,17 +18602,20 @@ function htmlTalentosPokemonCatalogo(token) {
   </style>
   <h3 style="margin:5px 0 7px!important">Talentos de Pokémon</h3>
   <div class="pmpTalGrid">${slots.map((talento,i)=>`<section class="pmpTalCard" data-talento-slot="${i}">
-    <div class="pmpTalTopo"><span>Talento ${i+1}</span><button type="button" class="pmpTalRemover" data-talento-remover="${i}" ${talento?'':'disabled'} title="Remover talento">×</button></div>
-    <button type="button" class="pmpTalBuscar" data-talento-buscar="${i}">🔎 Pesquisar talento</button>
-    <button type="button" class="pmpTalNome" data-talento-nome="${i}" aria-expanded="false" ${talento?'':'disabled'}>${talento?esc(talento)+' ▾':'Nenhum talento selecionado'}</button>
-    <div class="pmpTalDescricao" data-talento-descricao="${i}" hidden></div>
+    <div class="pmpTalTopo"><span>Talento ${i+1}</span></div>
+    <button type="button" class="pmpTalNome" data-talento-abrir="${i}" title="Escolher, trocar, consultar ou remover talento">${talento?esc(talento)+' ▾':'🔎 Escolher talento'}</button>
     <div class="pmpTalConfig" data-talento-config="${i}">${htmlConfiguracaoTalentoPokemonV23(token,talento,i)}</div>
   </section>`).join('')}</div>
   <div id="pmpTalStatus" role="status" aria-live="polite" style="font-size:11px;min-height:14px;color:#177044"></div>
   <div id="pmpTalOverlay" class="pmpTalOverlay" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Escolher talento Pokémon">
    <div class="pmpTalModal">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong id="pmpTalTitulo">Escolher talento</strong><button type="button" id="pmpTalFechar">×</button></div>
-    <input type="search" data-no-autosave="1" id="pmpTalPesquisa" placeholder="Pesquisar entre 39 talentos..." autocomplete="off" style="width:100%;margin:9px 0!important">
+    <div id="pmpTalAtualBox" hidden>
+      <strong>Talento atual</strong>
+      <div id="pmpTalResumo" class="pmpTalResumo"></div>
+      <button type="button" id="pmpTalRemover" style="min-height:28px!important;padding:5px 8px!important;font-size:10px!important;">✕ Deixar sem talento</button>
+    </div>
+    <input type="search" data-no-autosave="1" id="pmpTalPesquisa" placeholder="Pesquisar para escolher ou trocar talento..." autocomplete="off" style="width:100%;margin:9px 0!important">
     <small id="pmpTalContagem" style="margin-bottom:6px"></small>
     <div id="pmpTalLista" class="pmpTalLista" role="listbox"></div>
     <small id="pmpTalMensagem" role="status" style="margin-top:8px"></small>
@@ -18515,14 +18631,10 @@ function ativarTalentosPokemonCatalogo(token) {
   const uiAtual=()=>get('pmpTalOverlay')===overlay;
   const redesenhar=()=>{
     for(let i=0;i<6;i++){
-      const nome=document.querySelector(`[data-talento-nome="${i}"]`);
-      const remover=document.querySelector(`[data-talento-remover="${i}"]`);
-      const desc=document.querySelector(`[data-talento-descricao="${i}"]`);
-      if(!nome||!desc||!remover)continue;
-      nome.textContent=slots[i]?`${slots[i]} ${desc.hidden?'▾':'▴'}`:'Nenhum talento selecionado';
-      nome.disabled=!slots[i]||ocupado;nome.setAttribute('aria-expanded',String(!desc.hidden));
-      remover.disabled=!slots[i]||ocupado;
-      if (!desc.hidden)desc.textContent=TALENTOS_PMP_DESCRICOES[slots[i]]||'';
+      const nome=document.querySelector(`[data-talento-abrir="${i}"]`);
+      if(!nome)continue;
+      nome.textContent=slots[i]?`${slots[i]} ▾`:'🔎 Escolher talento';
+      nome.disabled=ocupado;
       const extra=document.querySelector(`[data-talento-config="${i}"]`);
       if(extra)extra.innerHTML=htmlConfiguracaoTalentoPokemonV23(token,slots[i],i);
     }
@@ -18542,22 +18654,30 @@ function ativarTalentosPokemonCatalogo(token) {
     try{
       slots=await salvarTalentoPokemonCatalogado(token,i,nome);
       atualizarPericiasPokemonVisiveisPmp(token);
-      document.querySelectorAll('[data-talento-descricao]').forEach(el=>el.hidden=true);
       status.textContent=nome?`✓ Talento ${i+1}: ${nome} salvo.`:`✓ Talento ${i+1} removido.`;
       overlay.classList.remove('aberto');overlay.setAttribute('aria-hidden','true');
     }catch(erro){mensagem.textContent=`Erro: ${erro?.message||String(erro)}`;status.textContent=mensagem.textContent;}
     finally{ocupado=false;redesenhar();}
   };
-  document.querySelectorAll('[data-talento-buscar]').forEach(botao=>botao.addEventListener('click',()=>{
-    if(ocupado)return;ativo=Number(botao.dataset.talentoBuscar);pesquisa.value='';titulo.textContent=`🔎 Talento ${ativo+1} — escolher`;
-    mensagem.textContent='Escolha um talento para este slot.';overlay.classList.add('aberto');overlay.setAttribute('aria-hidden','false');filtrar();pesquisa.focus();
+  const atualizarTalentoAtual=()=>{
+    const box=get('pmpTalAtualBox'),resumo=get('pmpTalResumo'),remover=get('pmpTalRemover');
+    const atual=ativo!==null?slots[ativo]:'';
+    if(box)box.hidden=!atual;
+    if(resumo)resumo.textContent=atual?`${atual}\n${TALENTOS_PMP_DESCRICOES[atual]||''}`:'';
+    if(remover)remover.disabled=ocupado||!atual;
+  };
+  document.querySelectorAll('[data-talento-abrir]').forEach(botao=>botao.addEventListener('click',()=>{
+    if(ocupado)return;
+    ativo=Number(botao.dataset.talentoAbrir);
+    pesquisa.value='';
+    titulo.textContent=`🔎 Talento ${ativo+1} — ${slots[ativo]?'consultar ou trocar':'escolher'}`;
+    mensagem.textContent=slots[ativo]?'Escolha outro talento abaixo ou remova o atual.':'Escolha um talento para este slot.';
+    atualizarTalentoAtual();
+    overlay.classList.add('aberto');overlay.setAttribute('aria-hidden','false');filtrar();pesquisa.focus();
   }));
-  document.querySelectorAll('[data-talento-nome]').forEach(botao=>botao.addEventListener('click',()=>{
-    const i=Number(botao.dataset.talentoNome);if(!slots[i])return;
-    const painel=document.querySelector(`[data-talento-descricao="${i}"]`);
-    painel.hidden=!painel.hidden;redesenhar();
-  }));
-  document.querySelectorAll('[data-talento-remover]').forEach(botao=>botao.addEventListener('click',()=>salvar(Number(botao.dataset.talentoRemover),'')));
+  get('pmpTalRemover')?.addEventListener('click',()=>{
+    if(ativo!==null&&slots[ativo]&&!ocupado)void salvar(ativo,'');
+  });
   lista.addEventListener('click',evento=>{const botao=evento.target.closest('[data-talento-escolha]');if(!botao||ativo===null||ocupado)return;
     const indice=Number(botao.dataset.talentoEscolha);if(Number.isInteger(indice)&&TALENTOS_PMP_NOMES[indice])salvar(ativo,TALENTOS_PMP_NOMES[indice]);
   });
