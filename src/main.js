@@ -1790,6 +1790,66 @@ async function definirTurnoIniciativa( tokenId, participantes = null ) { const i
 if (!itens.length) { return; }
 await OBR.scene.items.updateItems( itens.map((item) => item.id), (items) => { for (const item of items) { if (item.id === tokenId) { item.metadata[ META_TURNO_INICIATIVA ] = true; } else { delete item.metadata[ META_TURNO_INICIATIVA ]; } } } );
  }
+
+// V44 — efeitos automáticos de equipamento usam sempre PV da cena como fonte.
+// A fila local evita dois descontos/cura simultâneos no mesmo token e o HUD
+// só é atualizado depois de confirmar a gravação dos metadados no Owlbear.
+const filaPvItensAutomaticos = new Map();
+async function aplicarPvItemAutomatico(tokenId, itemEsperado, valorAssinado) {
+  if (!tokenId || !Number.isFinite(Number(valorAssinado))) return null;
+  const anterior = filaPvItensAutomaticos.get(tokenId) || Promise.resolve();
+  const tarefa = anterior.catch(() => {}).then(async () => {
+    let efeito = null;
+    await OBR.scene.items.updateItems([tokenId], (items) => {
+      for (const item of items) {
+        if (item.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon' || pmp6ItemAtivo(item) !== itemEsperado) continue;
+        const hpMax = Math.max(1, Math.trunc(Number(item.metadata?.[`${PREFIX}/hpMax`] ?? 1) || 1));
+        const hpAnterior = Math.max(0, Math.min(hpMax, Math.trunc(Number(item.metadata?.[`${PREFIX}/hpAtual`] ?? 0) || 0)));
+        // Leftovers não ressuscita Pokémon desmaiado e não cura além do máximo.
+        const hpNovo = hpAnterior <= 0 ? 0 : Math.max(0, Math.min(hpMax, hpAnterior + Math.trunc(Number(valorAssinado))));
+        const diferenca = hpNovo - hpAnterior;
+        efeito = {item: itemEsperado, hpAnterior, hpNovo, hpMax, diferenca, aplicado: true};
+        if (diferenca !== 0) item.metadata[`${PREFIX}/hpAtual`] = hpNovo;
+      }
+    });
+    if (!efeito) return null; // O portador trocou o item ou não é ficha Pokémon.
+    if (efeito.diferenca !== 0) {
+      const salvo = (await OBR.scene.items.getItems([tokenId]))?.[0];
+      if (salvo) {
+        const hpAtual = Math.max(0, Math.min(efeito.hpMax, Math.trunc(Number(salvo.metadata?.[`${PREFIX}/hpAtual`] ?? efeito.hpNovo) || 0)));
+        const caBase = Number(salvo.metadata?.[`${PREFIX}/ca`] ?? 10) || 0;
+        const evasao = normalizarEstagioBuff(salvo.metadata?.[`${PREFIX}/buff-evas`] ?? 0, 'evas');
+        const ca = caBase + evasao + bonusCaTalentosPmp(salvo) + bonusCaMegaDoToken(salvo);
+        try { await criarStatusNoToken(salvo, hpAtual, efeito.hpMax, ca); }
+        catch (erro) { console.warn('V44: PV salvo; falha ao atualizar HUD de item:', erro); }
+        // Refletir a mudança imediatamente na ficha que estiver aberta.
+        const painel = typeof document !== 'undefined' ? document.getElementById('pmp6Card') : null;
+        const campoPv = typeof document !== 'undefined' ? document.getElementById('hpAtual') : null;
+        if (painel?.dataset?.tokenId === String(tokenId) && campoPv) campoPv.value = String(hpAtual);
+      }
+    }
+    return efeito;
+  });
+  filaPvItensAutomaticos.set(tokenId, tarefa);
+  try { return await tarefa; }
+  finally { if (filaPvItensAutomaticos.get(tokenId) === tarefa) filaPvItensAutomaticos.delete(tokenId); }
+}
+
+// Life Orb: mínimo de 2 PV de recuo; baseado no nível, não no dano causado.
+async function aplicarRecuoLifeOrbAoRolarDano(token) {
+  if (!token?.id) return null;
+  const nivel = nivelPokemonPmp(token);
+  return aplicarPvItemAutomatico(token.id, 'Life Orb', -Math.max(2, Math.floor(nivel / 2)));
+}
+
+// Leftovers: cura de Proficiência somente quando o próprio turno termina.
+async function aplicarLeftoversFimDoTurno(token) {
+  if (!token?.id || token.metadata?.[`${PREFIX}/tipoFicha`] !== 'pokemon') return null;
+  const atualizado = (await OBR.scene.items.getItems([token.id]))?.[0] || token;
+  if (pmp6ItemAtivo(atualizado) !== 'Leftovers') return null;
+  return aplicarPvItemAutomatico(token.id, 'Leftovers', proficienciaPorNivelPokemonPmp(atualizado));
+}
+
 const filaEfeitosFimTurno = new Set();
 function statusQueimado() {
   return STATUS_DEBUFFS.find((status) => status.id === "queimado") || null;
@@ -2364,7 +2424,13 @@ async function aplicarEfeitosInicioDoTurno(item) {
   return aplicarParalisiaInicioDoTurno(item);
 }
 
+// Impede clique duplo no mesmo controle; chamadas recursivas são saltos automáticos.
+let turnoIniciativaEmProcessamento = false;
 async function avancarTurnoIniciativa(tokenId, saltosAutomaticos = 0) {
+const origemManual = saltosAutomaticos === 0;
+if (origemManual && turnoIniciativaEmProcessamento) return;
+if (origemManual) turnoIniciativaEmProcessamento = true;
+try {
 const todosItens = await OBR.scene.items.getItems();
 const todasIniciativas = iniciativasOrdenadas(todosItens);
 const iniciativas = todasIniciativas.filter(({ item }) => !iniciativaForaDoCampo(item));
@@ -2377,12 +2443,16 @@ await aplicarQueimaduraFimDoTurno(atual);
 await aplicarEnvenenamentoFimDoTurno(atual);
 await aplicarDormindoFimDoTurno(atual);
 await aplicarConfusaoFimDoTurno(atual);
+// Leftovers é resolvido somente no final do turno DO PORTADOR, após condições.
+try { await aplicarLeftoversFimDoTurno(atual); }
+catch (erro) { console.warn('V44: falha ao aplicar Leftovers no fim do turno:', erro); }
 const proximo = iniciativas[ (indice + 1) % iniciativas.length ].item;
 await definirTurnoIniciativa( proximo.id, todasIniciativas.map(({ item }) => item) );
 const efeitoInicio = await aplicarEfeitosInicioDoTurno(proximo);
 if (efeitoInicio?.perdeTurno && iniciativas.length > 1 && saltosAutomaticos < iniciativas.length - 1) {
   await avancarTurnoIniciativa(proximo.id, saltosAutomaticos + 1);
 }
+} finally { if (origemManual) turnoIniciativaEmProcessamento = false; }
 }
 function statusAtivosDoOrganizador(item) { return STATUS_DEBUFFS.filter( (status) => debuffAtivoNoToken( item, status ) ); }
 function assinaturaStatusOrganizador(item) { return statusAtivosDoOrganizador(item) .map((status) => status.id) .join(","); }
@@ -11272,7 +11342,12 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   const add=(v,nome)=>{pontos+=v;componentes.push(`${nome} +${String(v).replace('.',',')}`);};
   if(stab)add(1,'STAB');
   if(megaAtivaNoToken(token))add(1,'Mega');
-  if(item==='Life Orb'){add(1,'Life Orb');notas.push('Life Orb: o recuo após causar dano ainda é manual.');}
+  if(item==='Life Orb'){
+    // +1 AMP conta para a paridade da RERROLAGEM comum.
+    // Os dados adicionais são ESPECIAIS: +1 dado por 3; nunca +1/2 por 2.
+    add(1,'Life Orb');
+    notas.push('Life Orb: +1 dado por cada 3 dados completos; conta como +1 AMP para a rerrolagem ímpar. Recuo de PV automático após rolagem de dano concluída.');
+  }
   // Fonte: descrições dos 183 itens do PokédexPMP, sem substituição por regras
   // genéricas de +0,5 ponto. Bônus de Proficiência entram UMA VEZ no dano.
   const itemComProf=(nome,valor,regra)=>{
@@ -11410,8 +11485,11 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   // será acrescido APENAS quando o alvo falhar na CD.
   const bonusTalentosDano=(mestreCorpo||mestreDistancia&&modo==='ba'?10:0)+(investidaPoderosa?5:0);
   let modDano=(dados.comMod?escolhido.mod:0)+bonusBuff+bonusFixo+bonusTalentosDano;
-  const grupos=Math.floor(Math.round(pontos*2)/4);
-  const resto=Math.round(pontos*2)-grupos*4;
+  // A Life Orb NÃO cria os dados da amplificação normal. Porém seu +1 AMP
+  // entra na paridade TOTAL, determinando se haverá rerrolagem por AMP ímpar.
+  const pontosPadrao=Math.max(0,pontos-(item==='Life Orb'?1:0));
+  const grupos=Math.floor(Math.round(pontosPadrao*2)/4);
+  const resto=Math.round(pontosPadrao*2)-grupos*4;
   let acrescimo=0;
   for(let i=0;i<grupos;i++){
     if(quantidade%2===1)acrescimo+=Math.ceil(faces/4);
@@ -11421,20 +11499,19 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   // Este bônus é DANO FIXO, não aumenta o número de dados e não modifica BA/CD.
   acrescimo+=bonusMeiaProf;
   modDano+=acrescimo;
-  // V40: Life Orb isolada usa o texto exato do PokédexPMP: a cada 3 dados,
-  // +1 dado, e os 1 ou 2 dados restantes rolam duas vezes (mantendo o maior).
-  // Com outras fontes de amplificação, permanece a regra de combinação de pontos.
-  const lifeOrbIsolada=item==='Life Orb' && pontos===1 && !vantagemExtra && !desvantagemExtra;
-  let dadosOrbComVantagem=0;
-  if(lifeOrbIsolada){
-    const dadosAntesDaOrb=quantidade;
-    dadosOrbComVantagem=dadosAntesDaOrb%3;
-    quantidade+=Math.floor(dadosAntesDaOrb/3);
-    notas.push(`Life Orb: ${dadosAntesDaOrb} dado(s) de origem → ${quantidade} dado(s), com vantagem somente em ${dadosOrbComVantagem} dado(s) restantes.`);
+  // Regra V44: depois dos ajustes e da amplificação comum, a Life Orb
+  // acrescenta +1 dado por grupo completo de 3. Dados restantes não dão bônus
+  // PRÓPRIO, mas o +1 AMP da Orb participa da rerrolagem total se for ímpar.
+  const dadosAntesDaOrb=quantidade;
+  const dadosBonusOrb=item==='Life Orb'?Math.floor(dadosAntesDaOrb/3):0;
+  if(item==='Life Orb'){
+    quantidade+=dadosBonusOrb;
+    notas.push(`Life Orb: ${dadosAntesDaOrb} dado(s) após as outras modificações → +${dadosBonusOrb} dado(s) → ${quantidade} dado(s) finais.`);
   }
   // Os bônus de Proficiência dos itens já foram aplicados em bonusFixo.
   // Nunca somá-los aqui de novo, inclusive quando há STAB, Mega ou habilidade.
-  const vantagemDados=vantagemExtra||(resto>=2&&!lifeOrbIsolada);
+  const pontosParaRerrolar=Math.round(pontos*2);
+  const vantagemDados=vantagemExtra||((pontosParaRerrolar%4)>=2);
   const queimado=corpo&&pokemonEstaQueimado(token)&&!(habilidade==='Guts'&&comStatus);
   const danoMetadeAlcance=move.id==='Force Palm'&&!corpo;
   if(danoMetadeAlcance)notas.push('Force Palm à distância: metade do dano final e não causa paralisia.');
@@ -11443,16 +11520,14 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   return {move,tipo,stab,mega:megaAtivaNoToken(token),habilidade,item,corpo,escolhido,pb,modo,
     ba:modificadorAcerto,cd,save:PMP6_SAVE_PT[move.salvaguarda]||move.salvaguarda||'',
     dados:quantidade,faces,modDano,queimado,pontos:Math.round(pontos*2)/2,
-    dadosOrbComVantagem,bonusMeiaProf,itensBonusProf,
+    dadosBonusOrb,bonusMeiaProf,itensBonusProf,
     gemaElegivel,gemaAplicada,tipoGema,tipoPlaca,
     modalidadeMista:modalidade.misto,categoriaDano:corpo?'Corpo a corpo':'À distância',danoMetadeAlcance,
     buffIdDano,estagioDano,bonusBuff,
     mestreCorpo,mestreDistancia,investidaPoderosa,disputador,bonusTalentosDano,bonusMestreCDFalha,talentosAplicados,
     componentes,notas,vantagemDados,desvantagemExtra,
     sucessoMetade:pmp6SucessoMetade(move),
-    formula:`${dadosOrbComVantagem>0 ?
-      `${quantidade-dadosOrbComVantagem>0?`${quantidade-dadosOrbComVantagem}d${faces} + `:''}maior(${dadosOrbComVantagem}d${faces}; ${dadosOrbComVantagem}d${faces})` :
-      `${quantidade}d${faces}`}${modDano>0?`+${modDano}`:modDano<0?modDano:''}${queimado?' (÷2 por Queimado)':''}`};
+    formula:`${quantidade}d${faces}${modDano>0?`+${modDano}`:modDano<0?modDano:''}${queimado?' (÷2 por Queimado)':''}`};
 }
 
 function htmlMove6Pmp(token) {
@@ -11618,7 +11693,9 @@ function ativarMove6Pmp(token) {
     q('pmp6TipoPlaca').value=info?.tipoPlaca||'';
     const bonusEquipamento=info?.itensBonusProf?.reduce((s,i)=>s+Number(i.valor||0),0)||0;
     const amplificacaoItem=(info?.componentes||[]).filter(c=>c.startsWith(`${itemAtivo} +`));
-    const resumoItem=bonusEquipamento?`+${bonusEquipamento} dano fixo`:amplificacaoItem.length
+    const resumoItem=itemAtivo==='Life Orb'
+      ? `+1 AMP (conta para rerrolagem ímpar) · +${info?.dadosBonusOrb??0} dado(s) por grupos de 3 · recuo automático`
+      : bonusEquipamento?`+${bonusEquipamento} dano fixo`:amplificacaoItem.length
       ? amplificacaoItem.join(' · '):info?.notas?.find(n=>n.startsWith(`${itemAtivo}:`))||'Sem aumento de dano para este Move';
     q('pmp6ItemEquipado').textContent=itemAtivo
       ? `🎒 EQUIPADO: ${itemAtivo} • ${resumoItem}` : '🎒 EQUIPADO: nenhum item';
@@ -11631,7 +11708,7 @@ function ativarMove6Pmp(token) {
     q('pmp6Tipo').textContent=info?`TIPO: ${PMP_TIPOS_PTBR[info.tipo]||info.tipo} · Lv ${nivelPokemonPmp(token)}`:'Tipo indefinido';
     q('pmp6PP').textContent=`PP ${atual.atual}/${atual.max}`;
     q('pmp6Dano').textContent=info?`${info.formula}${info.bonusMestreCDFalha?' · +10 se falhar na CD':''}`:'—';
-    q('pmp6Amp').textContent=`AMPLIFICAÇÃO: ${String(info?.pontos??0).replace('.',',')} ponto(s)`;
+    q('pmp6Amp').textContent=`AMPLIFICAÇÃO: ${String(info?.pontos??0).replace('.',',')} ponto(s)${info?.vantagemDados?' · 🎲 RERROLAR DADOS (MELHOR RESULTADO)':''}`;
     // V39: separar AMPLIFICAÇÃO (rolagem/dados) de BONUS FIXO de itens.
     // Ex.: Punching Glove com Prof. +4 mostra sempre +4 no dano, com ou sem STAB.
     const fonteAmplificacao=info?.componentes.join(' • ')||'Sem fontes de amplificação';
@@ -11745,42 +11822,39 @@ function ativarMove6Pmp(token) {
       if(!atual.move)throw new Error('Selecione primeiro um Move de BA ou CD.');
       const c=pmp6BonusDeDano(token,atual.move,{consumirGema:gemaArmada});if(!c)throw new Error('Não foi possível calcular o dano.');
       const dadosFormula=`${c.dados}d${c.faces}`;
-      let maior=0,detalhesDados='';
-      if(c.dadosOrbComVantagem>0){
-        // Life Orb isolada: rola dados adicionais normalmente e só rerrola a sobra.
-        const fixos=c.dados-c.dadosOrbComVantagem;
-        let resultadoFixo=0;
-        if(fixos>0){
-          resultadoFixo=await rolarNoDicePlusComResultado(`${fixos}d${c.faces}`,atual.move.id,'Move 6 · Life Orb dados');
-          if(resultadoFixo===null){informar('Rolagem cancelada; nenhum dano calculado.');return;}
-        }
-        const fórmulaSobra=`${c.dadosOrbComVantagem}d${c.faces}`;
-        const sobra1=await rolarNoDicePlusComResultado(fórmulaSobra,atual.move.id,'Move 6 · Life Orb sobra 1/2');
-        if(sobra1===null){informar('Rolagem cancelada; nenhum dano calculado.');return;}
-        const sobra2=await rolarNoDicePlusComResultado(fórmulaSobra,atual.move.id,'Move 6 · Life Orb sobra 2/2');
-        if(sobra2===null){informar('Segunda rolagem da Life Orb não retornou; tente novamente.');return;}
-        maior=resultadoFixo+Math.max(sobra1,sobra2);
-        detalhesDados=`Life Orb: ${fixos>0?`${fixos}d${c.faces} → ${resultadoFixo} + `:''}maior(${fórmulaSobra} → ${sobra1}, ${fórmulaSobra} → ${sobra2}) = ${maior}`;
-      }else{
-        const primeiro=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 1');
-        if(primeiro===null){informar('Rolagem cancelada; nenhum dano calculado.');return;}
-        maior=primeiro;
-        let segundo=null;
-        if(c.vantagemDados||c.desvantagemExtra){
-          segundo=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 2');
-          if(segundo===null){informar('A segunda rolagem não retornou; tente novamente.');return;}
-          maior=c.vantagemDados?Math.max(primeiro,segundo):Math.min(primeiro,segundo);
-        }
-        detalhesDados=`${dadosFormula}${segundo!==null?` → ${primeiro} / ${segundo} (${c.vantagemDados?'maior':'menor'} ${maior})`:` → ${primeiro}`}`;
+      const primeiro=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 1');
+      if(primeiro===null){informar('Rolagem cancelada; nenhum dano calculado.');return;}
+      let maior=primeiro,segundo=null;
+      // O +1 AMP da Life Orb conta na paridade: AMP total ímpar rerrola os dados.
+      // Seus dados adicionais continuam separados: apenas +1 por grupo de 3.
+      if(c.vantagemDados||c.desvantagemExtra){
+        segundo=await rolarNoDicePlusComResultado(dadosFormula,atual.move.id,'Move 6 · Dados 2');
+        if(segundo===null){informar('A segunda rolagem não retornou; tente novamente.');return;}
+        maior=c.vantagemDados?Math.max(primeiro,segundo):Math.min(primeiro,segundo);
       }
+      const detalhesDados=`${dadosFormula}${segundo!==null?` → ${primeiro} / ${segundo} (${c.vantagemDados?'maior':'menor'} ${maior})`:` → ${primeiro}`}`;
       const bruto=maior+c.modDano,totalBase=c.queimado?Math.floor(bruto/2):bruto;
       const danoFalha=totalBase+c.bonusMestreCDFalha;
       const saveInfo=c.modo==='cd'?`\nFalha na CD ${c.cd} (${c.save}): ${danoFalha} de dano${c.bonusMestreCDFalha?' (+10 Mestre à Distância)':''}.${c.sucessoMetade?`\nPassou na CD: ${Math.floor(totalBase/2)} de dano (sem bônus de Mestre).`:'\nPassou na CD: consulte a descrição; não há metade confirmada.'}`:'';
       const detalhamentoItem=c.itensBonusProf?.length
         ? `\n🎒 ${c.itensBonusProf.map(i=>`${i.nome}: +${i.valor} dano fixo`).join(' • ')}`
         : c.item ? `\n🎒 Item equipado: ${c.item}` : '';
-      let consumoInfo='';
-      if(c.gemaAplicada){
+       let recuoInfo='';
+       if(c.item==='Life Orb') {
+         // Cobrar apenas DEPOIS de o Dice+ concluir todos os dados, uma vez
+         // por clique de DANO; nunca em BA/CD, PP ou rolagens canceladas.
+         try {
+           const recuo=await aplicarRecuoLifeOrbAoRolarDano(token);
+           if(recuo) {
+             token.metadata[`${PREFIX}/hpAtual`]=recuo.hpNovo;
+             recuoInfo=`\n🔴 Life Orb: ${Math.abs(recuo.diferenca)} PV de recuo · HP ${recuo.hpAnterior} → ${recuo.hpNovo}/${recuo.hpMax}.`;
+           } else recuoInfo='\n⚠️ Life Orb não cobrada: o equipamento não está mais equipado no token.';
+         } catch(erro) {
+           recuoInfo=`\n⚠️ Falhou a cobrança da Life Orb. Ajuste o HP manualmente: ${String(erro?.message||erro)}`;
+         }
+       }
+       let consumoInfo='';
+       if(c.gemaAplicada){
         // Se a rede falhar ao salvar o consumo, ainda informar o dano já rolado.
         // Nunca declarar que a Gema desapareceu se o Owlbear não confirmou isso.
         try{
@@ -11795,7 +11869,7 @@ function ativarMove6Pmp(token) {
           consumoInfo=`\n⚠️ ${c.item} aplicada no dano, mas falhou salvar o consumo. Retire o item manualmente antes do próximo Move: ${String(erro?.message||erro)}`;
         }
       }
-      informar(`🎲 ${detalhesDados}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${totalBase} DANO BASE · Amp ${String(c.pontos).replace('.',',')}${detalhamentoItem}${saveInfo}${consumoInfo}`);
+      informar(`🎲 ${detalhesDados}\n${maior} ${c.modDano>=0?'+':'−'} ${Math.abs(c.modDano)}${c.queimado?' · Queimado ÷2':''} = ${totalBase} DANO BASE · Amp ${String(c.pontos).replace('.',',')}${detalhamentoItem}${saveInfo}${recuoInfo}${consumoInfo}`);
     }catch(err){console.error('Move 6 dano:',err);informar('Erro: '+(err.message||String(err)));}
     finally{bloquear(false);renderizar();}
   });
