@@ -332,6 +332,54 @@ async function pmp51StanceAposMove(token,move){
 // V47 — Mira para selecionar um Pokémon e resolver CD do Move 6 no próprio mapa.
 // Usamos o modo de ferramenta documentado do Owlbear e, como respaldo,
 // a seleção padrão do Ponteiro, sem precisar interceptar cliques do navegador.
+
+// V66 — seis slots independentes usando o MESMO motor do antigo Move 6.
+// Mantém exatamente os nomes das chaves já salvas (golpe1…golpe6).
+const PMP66_MESTRE_TIPO = `${PREFIX}/pmp66-mestre-tipo`;
+const PMP66_SLOTS_ATIVOS = new Map();
+let pmp66SlotAtivo = 6;
+function pmp66Chave(chave, slot = pmp66SlotAtivo) {
+  const n = Math.trunc(Number(slot));
+  if (n < 1 || n > 6 || !Number.isInteger(n)) throw new Error('Slot de Move inválido.');
+  if (n === 6) return chave;
+  return String(chave).replace('/golpe6', `/golpe${n}`).replace('/move6-', `/move${n}-`);
+}
+function pmp66EscolherSlot(token) {
+  pmp66SlotAtivo = PMP66_SLOTS_ATIVOS.get(String(token.id)) || 6;
+}
+function pmp66MestreTipo(token) {
+  const t=String(token?.metadata?.[PMP66_MESTRE_TIPO]||'').trim();
+  return MEGA_TIPOS_VALIDOS.includes(t)?t:'';
+}
+function pmp66HtmlSlots(token) {
+  const ativo=pmp66SlotAtivo;
+  return `<style>
+   #app .pmp66Slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 7px}
+   #app .pmp66Slot{font-size:10px!important;min-height:45px!important;padding:5px!important;line-height:1.3!important;overflow-wrap:anywhere}
+   #app .pmp66Slot.ativo{background:#0868a8!important;color:#fff!important;border:2px solid #20bbff!important}
+   #app .pmp66Aviso{font-size:9px;color:#55718b;margin:2px 0 5px;line-height:1.4}
+  </style><div class="pmp66Slots" aria-label="Seis slots de Move">${[1,2,3,4,5,6].map(n=>{
+    const chave=pmp66Chave(PMP6_ID,n),legado=`${PREFIX}/golpe${n}Nome`;
+    const id=String(token.metadata?.[chave]||token.metadata?.[legado]||'');
+    const move=moveCatalogoPmp(id);
+    return `<button type="button" class="pmp66Slot ${n===ativo?'ativo':''}" data-pmp66-slot="${n}" aria-pressed="${n===ativo}"><b>MOVE ${n}</b><br>${esc(move?.id||'Escolher Move')}</button>`;
+  }).join('')}</div><div class="pmp66Aviso">Selecione o slot acima para abrir o sistema completo de BA, CD, dano, cura e PP. Os seis slots são independentes.</div>`;
+}
+function pmp66AtivarSlots(token) {
+  document.querySelectorAll('[data-pmp66-slot]').forEach(btn=>btn.addEventListener('click',async()=>{
+    const proximo=Number(btn.dataset.pmp66Slot);
+    if(!Number.isInteger(proximo)||proximo<1||proximo>6||proximo===pmp66SlotAtivo)return;
+    if(pmp6CdResolvendo || document.getElementById('pmp6Card')?.dataset?.ocupado==='1')return;
+    if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();
+    if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();
+    const atualizado=await pegarTokenAtualizado(token.id);
+    if(!atualizado||atualizado.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')return;
+    PMP66_SLOTS_ATIVOS.set(String(token.id),proximo);
+    pmp66SlotAtivo=proximo;
+    mostrarFichaPokemonMoves(atualizado);
+  }));
+}
+
 const PMP6_MIRA_CD_MODE = `${PREFIX}/selecionar-alvo-cd-move6`;
 const PMP6_MIRA_POINTER = 'rodeo.owlbear.tools/pointer';
 const PMP6_ULTIMO_TESTE_CD = `${PREFIX}/move6-ultimo-teste-cd`;
@@ -589,7 +637,7 @@ function pmp6AplicarDebuffsDeCdNoAlvo(alvo,regra,confusaoTurnos) {
 const PMP58_CD_DANO = `${PREFIX}/move6-cd-dano-automatico`;
 const pmp58DanoEmAndamento=new Set();
 function pmp58ContextoDanoCd(token,move){
-  const p=token?.metadata?.[PMP58_CD_DANO];
+  const p=token?.metadata?.[pmp66Chave(PMP58_CD_DANO)];
   return p&&typeof p==='object'&&p.moveId===move?.id&&p.atacanteId===String(token.id) ? p : null;
 }
 // Formula exibida no Dice+ é a mesma regra aplicada ao dano, incluindo o
@@ -663,7 +711,7 @@ async function pmp58RolarDanoCd(atacanteId){
       const atual=pmp58ContextoDanoCd(atualizado,e.move);
       if(!atual||atual.status!=='pendente'||atual.alvoId!==p.alvoId)
         throw new Error('A CD já foi modificada; dano não aplicado novamente.');
-      atualizado.metadata[PMP58_CD_DANO]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base,formulaDano:formula,critico:p.critico===true};
+      atualizado.metadata[pmp66Chave(PMP58_CD_DANO)]={...atual,status:'concluido',dano:quantidade.dano,danoBase:quantidade.base,formulaDano:formula,critico:p.critico===true};
     });
     let efeitos='';
     if(c.eletromorphosisAtiva){
@@ -704,6 +752,7 @@ async function pmp58RolarDanoCd(atacanteId){
 async function pmp6ResolverAlvoCd(alvoId) {
   const estado=pmp6CdPendente;
   if(!estado || pmp6CdResolvendo)return false;
+  if(Number.isInteger(estado.slot))pmp66SlotAtivo=estado.slot;
   if(!alvoId || String(alvoId)===estado.atacanteId)return false;
   // Bloqueia duplo clique ANTES de buscar o token; o SDK pode disparar
   // ToolClick e PlayerChange praticamente no mesmo instante.
@@ -787,17 +836,17 @@ async function pmp6ResolverAlvoCd(alvoId) {
     let ppRestante=estadoAtual.atual,resultadoDebuff=null;
     await OBR.scene.items.updateItems([idAtacante,...(regraDebuff?[alvoId]:[])],itens=>{
       const usuario=itens.find(it=>String(it.id)===idAtacante && pmp6AlvoPokemonValido(it));
-      if(!usuario || usuario.metadata[PMP6_ID]!==estado.moveId)
+      if(!usuario || usuario.metadata[pmp66Chave(PMP6_ID,estado.slot||6)]!==estado.moveId)
         throw new Error('O Move do atacante foi alterado; PP preservado e debuff não aplicado.');
-      const ppAtual=Number(usuario.metadata[PMP6_PP]);
+      const ppAtual=Number(usuario.metadata[pmp66Chave(PMP6_PP,estado.slot||6)]);
       if(!estadoAtual.ilimitado){
         if(!Number.isFinite(ppAtual)||ppAtual<1)
           throw new Error('PP insuficiente; debuff não aplicado.');
         ppRestante=Math.max(0,Math.trunc(ppAtual)-1);
-        usuario.metadata[PMP6_PP]=ppRestante;
+        usuario.metadata[pmp66Chave(PMP6_PP,estado.slot||6)]=ppRestante;
       }
       // Uma nova resolução de CD invalida o dano pendente da CD anterior.
-      usuario.metadata[PMP58_CD_DANO]=danoPendenteCd;
+      usuario.metadata[pmp66Chave(PMP58_CD_DANO,estado.slot||6)]=danoPendenteCd;
       if(regraDebuff){
         const destino=itens.find(it=>String(it.id)===String(alvoId) && pmp6AlvoPokemonValido(it));
         if(!destino)throw new Error('O Pokémon alvo não está mais disponível; debuff não aplicado.');
@@ -837,7 +886,7 @@ async function pmp6ResolverAlvoCd(alvoId) {
     }
     try {
       await OBR.scene.items.updateItems([idAtacante],itens=>{
-        for(const item of itens)if(pmp6AlvoPokemonValido(item))item.metadata[PMP6_ULTIMO_TESTE_CD]=resumo;
+        for(const item of itens)if(pmp6AlvoPokemonValido(item))item.metadata[pmp66Chave(PMP6_ULTIMO_TESTE_CD)]=resumo;
       });
     }catch(erro){
       resumo+='\n⚠️ Resultado rolado e PP descontado, mas falhou salvar o histórico na ficha.';
@@ -921,7 +970,7 @@ async function pmp6IniciarSelecaoCd(atacante,config={}) {
     // Preparar o cursor ANTES de armar o alvo evita cancelar a nova seleção
     // pelo onDeactivate do modo antigo durante a troca de CD.
     await pmp6PrepararFerramentaCd(cd);
-    pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true};
+    pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true,slot:pmp66SlotAtivo};
     const ativo=await OBR.tool.getActiveTool();
     if(ativo===PMP6_MIRA_POINTER) {
       const modoAtual=await OBR.tool.getActiveToolMode();
@@ -932,7 +981,7 @@ async function pmp6IniciarSelecaoCd(atacante,config={}) {
     }
   }catch(erro){
     console.warn('Mira do Owlbear não ativou automaticamente:',erro);
-    if(!pmp6CdPendente)pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true};
+    if(!pmp6CdPendente)pmp6CdPendente={atacanteId:String(atualizado.id),moveId:estado.move.id,cd,consumirGema:config.consumirGema===true,slot:pmp66SlotAtivo};
     instrucao=`🎯 CD ${cd}: selecione o Ponteiro do Owlbear e clique no Pokémon alvo; ESC ou CANCELAR cancela.`;
   }
   return instrucao;
@@ -12367,12 +12416,12 @@ async function pmp6UsarBuffProprio(token,move){
   await OBR.scene.items.updateItems([token.id],items=>{
     const ficha=items.find(it=>it.id===token.id && it.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon');
     if(!ficha)throw new Error('Ficha do Pokémon não encontrada.');
-    if(String(ficha.metadata[PMP6_ID]||'')!==move.id)throw new Error('Move alterado: PP preservado.');
+    if(String(ficha.metadata[pmp66Chave(PMP6_ID)]||'')!==move.id)throw new Error('Move alterado: PP preservado.');
     const estado=pmp6Estado(ficha);
     if(!estado.ilimitado && estado.atual<1)throw new Error('PP esgotado.');
     restante=estado.ilimitado?'Ilimitado':estado.atual-1;
     maximo=estado.max;
-    if(!estado.ilimitado)ficha.metadata[PMP6_PP]=restante;
+    if(!estado.ilimitado)ficha.metadata[pmp66Chave(PMP6_PP)]=restante;
     for(const [id,delta] of Object.entries(efeitos)){
       const chave=`${PREFIX}/buff-${id}`;
       const anterior=normalizarEstagioBuff(ficha.metadata[chave]??0,id);
@@ -12382,7 +12431,7 @@ async function pmp6UsarBuffProprio(token,move){
     }
   });
   if(token.metadata){
-    if(restante!=='Ilimitado')token.metadata[PMP6_PP]=restante;
+    if(restante!=='Ilimitado')token.metadata[pmp66Chave(PMP6_PP)]=restante;
     for(const {id,valor} of mudancas)token.metadata[`${PREFIX}/buff-${id}`]=valor;
   }
   // Reflete na aba de Buffs imediatamente, sem repetir o autosave da mesma mudança.
@@ -12428,7 +12477,7 @@ function pmp6TipoGema(item) {
   return MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';
 }
 function pmp6TipoPlaca(token) {
-  const tipo=String(token?.metadata?.[PMP6_PLACA_TIPO]||'');
+  const tipo=String(token?.metadata?.[pmp66Chave(PMP6_PLACA_TIPO)]||'');
   return MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';
 }
 const PMP6_PUNHO_EXTRAS = Object.freeze(['Double Iron Bash','Hammer Arm','Headlong Rush','Ice Hammer','Meteor Mash','Plasma Fists','Rage Fist','Surging Strikes','Wicked Blow']);
@@ -12655,11 +12704,12 @@ const PMP6_MOVES_INDICE = new Map(PMP6_MOVES.map(m=>[m.id,m]));
 const PMP6_BUSCA = PMP6_MOVES.map(m=>normalizarBuscaMovePmp(`${m.id} ${m.nome} ${m.tipo}`));
 
 function pmp6Estado(token) {
-  const id=String(token?.metadata?.[PMP6_ID]||'');
+  const id=String(token?.metadata?.[pmp66Chave(PMP6_ID)] || token?.metadata?.[`${PREFIX}/golpe${pmp66SlotAtivo}Nome`] || '');
   const move=PMP6_MOVES_INDICE.get(id)||null;
   const ilimitado=move?.pp==='Ilimitado';
-  const max=ilimitado?'Ilimitado':move ? Math.max(0,Number.isFinite(Number(move.pp))?Number(move.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0):0) : 0;
-  const antigo=token?.metadata?.[PMP6_PP];
+  const maxSalvo=Number(token?.metadata?.[pmp66Chave(PMP6_PPMAX)]);
+  const max=ilimitado?'Ilimitado':move ? Math.max(0,Number.isFinite(Number(move.pp))?Number(move.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0):0,Number.isFinite(maxSalvo)?maxSalvo:0) : 0;
+  const antigo=token?.metadata?.[pmp66Chave(PMP6_PP)];
   const atual=ilimitado?'Ilimitado':move ? (antigo==null || antigo==='' ? max : Math.max(0,Math.min(max,Math.trunc(Number(antigo)||0)))) : 0;
   return {id:move?.id||'',move,atual,max,ilimitado};
 }
@@ -12714,7 +12764,7 @@ function pmp6ModalidadeDoMove(move) {
 }
 function pmp6EhCorpoACorpo(move,token=null) {
   const alcance=pmp6ModalidadeDoMove(move);
-  return alcance.misto ? token?.metadata?.[PMP6_MODALIDADE]!=='distancia' : alcance.corpoPadrao;
+  return alcance.misto ? token?.metadata?.[pmp66Chave(PMP6_MODALIDADE)]!=='distancia' : alcance.corpoPadrao;
 }
 function pmp6EhSoco(move) {
   return /punch/i.test(move?.id||'') || PMP6_PUNHO_EXTRAS.includes(move?.id);
@@ -12781,7 +12831,7 @@ function pmp6CalculoSemDano(token,move) {
   const temCD=!!move?.salvaguarda;
   const modo=pmp6TipoExecucao(move);
   const cd=temCD&&selecionado ? pmp6CdDoMove(move,mod,pb) : null;
-  const ba=selecionado ? mod+pb+normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres') : null;
+  const ba=selecionado ? mod+pb+normalizarEstagioBuff(token?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres')+(modo==='ba'&&pmp66MestreTipo(token)?2:0) : null;
   const dadosCura=pmp6EhCura(move)?pmp6NivelDano(move,nivelPokemonPmp(token)):null;
   const curar=dadosCura && selecionado
     ? `${dadosCura.dados}d${dadosCura.faces}${dadosCura.comMod?(mod>=0?`+${mod}`:String(mod)):''}`
@@ -12842,6 +12892,9 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   // independentes — NÃO se convertem em pontos de amplificação.
   const itensBonusProf=[];
   let pontos=0,bonusFixo=0,modificadorAcerto=escolhido.mod+escolhido.ajuste+pb+precisao;
+  const mestreTipo=pmp66MestreTipo(token);
+  if(mestreTipo&&modo==='ba'){modificadorAcerto+=2;}
+  if(mestreTipo){bonusFixo+=2+(tipo===mestreTipo?2:0);}
   // Precisão não altera CD; somente BA. Um ajuste de Move Power, sim.
   let cd=pmp6CdDoMove(move,escolhido.mod+escolhido.ajuste,pb);
   // Mestre à Distância permite -5 também na CD (texto oficial do talento).
@@ -12866,6 +12919,7 @@ function pmp6BonusDeDano(token, move, configUso={}) {
   if(investidaPoderosa) talentosAplicados.push('Investida Poderosa: +5 dano (após Disparada e 3 m em linha reta)');
   if(disputador) talentosAplicados.push('Disputador: vantagem no BA (alvo agarrado; não Impedido)');
   const add=(v,nome)=>{pontos+=v;componentes.push(`${nome} +${String(v).replace('.',',')}`);};
+  if(mestreTipo)notas.push(`Mestre do Tipo ${PMP_TIPOS_PTBR[mestreTipo]||mestreTipo}: +2 BA nos ataques; +2 dano geral${tipo===mestreTipo?' e +2 no dano deste tipo':''}. Nenhum bônus na CD.`);
   if(stab)add(1,'STAB');
   if(megaAtivaNoToken(token))add(1,'Mega');
   if(item==='Life Orb'){
@@ -13109,7 +13163,7 @@ function pmp6BonusDeDano(token, move, configUso={}) {
 function htmlMove6Pmp(token) {
   const e=pmp6Estado(token);
   return `<details class="pmp6Card" id="pmp6Card" open>
-    <summary>⚡ MOVE 6 — CATÁLOGO COMPLETO (834 MOVES)</summary>
+    <summary>⚡ MOVE ${pmp66SlotAtivo} — CATÁLOGO COMPLETO (834 MOVES)</summary>
     <div class="pmp6Interior">
       <div class="pmp6NomeLinha">
         <button id="pmp6Nome" type="button" class="pmp6Nome" title="Clique para escolher ou trocar o Move">${esc(e.move?.nome||'Selecionar um dos 834 Moves...')}</button>
@@ -13157,7 +13211,7 @@ function htmlMove6Pmp(token) {
         <div class="pmp6ModalTopo"><strong>🔎 Pesquisar todos os Moves</strong><button type="button" id="pmp6Fechar" aria-label="Fechar pesquisa">×</button></div>
         <input id="pmp6Busca" type="search" data-no-autosave="1" placeholder="Buscar Mach Punch, Toxic, Baton Pass, Bestow..." autocomplete="off">
         <small id="pmp6Contador"></small><div id="pmp6Resultados" class="pmp6Resultados"></div>
-        <button id="pmp6Remover" type="button">REMOVER MOVE 6</button>
+        <button id="pmp6Remover" type="button">REMOVER MOVE ${pmp66SlotAtivo}</button>
       </div>
     </div>
   </details>`;
@@ -13276,6 +13330,7 @@ function ativarMove6Pmp(token) {
   const informar=msg=>{q('pmp6Resultado').textContent=msg;};
   const bloquear=valor=>{
     ocupado=valor;
+    card.dataset.ocupado=valor?'1':'0';
     q('pmp6RolarBA').disabled=valor||!atual.move||(!atual.ilimitado&&atual.atual<1);
     q('pmp6RestaurarPP').disabled=valor||!atual.move||atual.ilimitado||atual.atual>=atual.max;
     const cdDireta=pmp6TipoExecucao(atual.move)==='cd';
@@ -13402,8 +13457,8 @@ function ativarMove6Pmp(token) {
     q('pmp51AvisoCura').textContent=miraCura?`💚 CURA ${pmp51CuraPendente.valor} — escolha o Pokémon alvo no mapa; ESC cancela.`:'';
     q('pmp51CancelarCura').hidden=!miraCura;
     const resultado=q('pmp6Resultado');
-    if(!mira && !resultado.textContent.trim() && token.metadata?.[PMP6_ULTIMO_TESTE_CD])
-      resultado.textContent=String(token.metadata[PMP6_ULTIMO_TESTE_CD]);
+    if(!mira && !resultado.textContent.trim() && token.metadata?.[pmp66Chave(PMP6_ULTIMO_TESTE_CD)])
+      resultado.textContent=String(token.metadata[pmp66Chave(PMP6_ULTIMO_TESTE_CD)]);
     bloquear(ocupado);
   }
   card.dataset.tokenId=String(token.id);
@@ -13432,10 +13487,10 @@ function ativarMove6Pmp(token) {
       if(estado.atual>=estado.max){informar('Os PP já estão completos.');return;}
       await OBR.scene.items.updateItems([token.id],itens=>{
         const ficha=itens.find(it=>String(it.id)===String(token.id));
-        if(!ficha||ficha.metadata?.[PMP6_ID]!==estado.id)throw new Error('O Move foi alterado; restauração cancelada.');
-        ficha.metadata[PMP6_PP]=estado.max;
+        if(!ficha||ficha.metadata?.[pmp66Chave(PMP6_ID)]!==estado.id)throw new Error('O Move foi alterado; restauração cancelada.');
+        ficha.metadata[pmp66Chave(PMP6_PP)]=estado.max;
       });
-      token.metadata[PMP6_PP]=estado.max;
+      token.metadata[pmp66Chave(PMP6_PP)]=estado.max;
       informar(`↻ ${estado.move.id}: PP restaurado para ${estado.max}/${estado.max}.`);
     }catch(err){informar('Não foi possível restaurar PP: '+String(err?.message||err));}
     finally{bloquear(false);renderizar();}
@@ -13450,7 +13505,7 @@ function ativarMove6Pmp(token) {
     const tipo=String(evento.target.value||'');
     if(tipo&&!MEGA_TIPOS_VALIDOS.includes(tipo))return;
     bloquear(true);
-    try{await salvar({[PMP6_PLACA_TIPO]:tipo});informar(tipo?`Arceus Plate configurada para ${tipo}.`:'Tipo da Arceus Plate removido.');}
+    try{await salvar({[pmp66Chave(PMP6_PLACA_TIPO)]:tipo});informar(tipo?`Arceus Plate configurada para ${tipo}.`:'Tipo da Arceus Plate removido.');}
     catch(err){informar('Erro ao salvar placa: '+String(err?.message||err));}
     finally{bloquear(false);renderizar();}
   });
@@ -13467,8 +13522,8 @@ function ativarMove6Pmp(token) {
       const max=m.pp==='Ilimitado'?'Ilimitado':Math.max(0,Number(m.pp)+(talentosPokemonV23(token).includes('Incansável')?1:0));
       if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();
       if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();
-      await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP58_CD_DANO]:null,[PMP6_ID]:m.id,[PMP6_PP]:atual.id===m.id?atual.atual:max,[PMP6_PPMAX]:max,
-        [PMP6_MODALIDADE]:atual.id===m.id?token.metadata?.[PMP6_MODALIDADE]||'corpo':'corpo'});
+      await salvar({[pmp66Chave(PMP6_ULTIMO_TESTE_CD)]:'',[pmp66Chave(PMP58_CD_DANO)]:null,[pmp66Chave(PMP6_ID)]:m.id,[`${PREFIX}/golpe${pmp66SlotAtivo}Nome`]:m.id,[pmp66Chave(PMP6_PP)]:atual.id===m.id?atual.atual:max,[pmp66Chave(PMP6_PPMAX)]:max,
+        [pmp66Chave(PMP6_MODALIDADE)]:atual.id===m.id?token.metadata?.[pmp66Chave(PMP6_MODALIDADE)]||'corpo':'corpo'});
       fechar();informar(`${m.id} selecionado · ${pmp6RotuloCategoria(m,nivelPokemonPmp(token))}. ${pmp6TemDadosDano(m,nivelPokemonPmp(token))?'Dano calculável.':'O Move não exige dano direto; leia as condições do efeito.'}`);
     }catch(err){alert(err?.message||String(err));}finally{bloquear(false);renderizar();}
   });
@@ -13479,14 +13534,14 @@ function ativarMove6Pmp(token) {
     if(!['corpo','distancia'].includes(novoModo))return;
     bloquear(true);
     try{
-      await salvar({[PMP6_MODALIDADE]:novoModo});
+      await salvar({[pmp66Chave(PMP6_MODALIDADE)]:novoModo});
       informar(`Modalidade: ${novoModo==='corpo'?'corpo a corpo (ATQ)':'à distância (ATQSP)'}. Buffs e habilidades recalculados.`);
     }catch(err){informar('Erro ao alterar modalidade: '+(err.message||String(err)));}
     finally{bloquear(false);renderizar();}
   });
   q('pmp6Remover').addEventListener('click',async()=>{
     if(ocupado)return;bloquear(true);
-    try{if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();await salvar({[PMP6_ULTIMO_TESTE_CD]:'',[PMP58_CD_DANO]:null,[PMP6_ID]:'',[PMP6_PP]:0,[PMP6_PPMAX]:0,[PMP6_MODALIDADE]:'corpo'});fechar();informar('Move experimental removido.');}
+    try{if(pmp6CdPendente?.atacanteId===String(token.id))pmp6CancelarSelecaoCd();if(pmp51CuraPendente?.atacanteId===String(token.id))pmp51CancelarCura();await salvar({[pmp66Chave(PMP6_ULTIMO_TESTE_CD)]:'',[pmp66Chave(PMP58_CD_DANO)]:null,[pmp66Chave(PMP6_ID)]:'',[`${PREFIX}/golpe${pmp66SlotAtivo}Nome`]:'',[pmp66Chave(PMP6_PP)]:0,[pmp66Chave(PMP6_PPMAX)]:0,[pmp66Chave(PMP6_MODALIDADE)]:'corpo'});fechar();informar('Move experimental removido.');}
     catch(err){alert(err.message||String(err));}finally{bloquear(false);renderizar();}
   });
   q('pmp6RolarBA').addEventListener('click',async()=>{
@@ -13514,7 +13569,7 @@ function ativarMove6Pmp(token) {
           const natural=total-c.ba;
           textoAcerto=`${natural>=limiteCritico?'🌟 CRÍTICO!':'🎯'} Acerto ${atual.move.id}: ${total} (d20 natural ${natural}; CRIT ${limiteCritico}–20).`;
         }
-        if(!atual.ilimitado)await salvar({[PMP6_PP]:atual.atual-1});
+        if(!atual.ilimitado)await salvar({[pmp66Chave(PMP6_PP)]:atual.atual-1});
         const formaInfo=await pmp51StanceAposMove(token,atual.move);
         informar(`${textoAcerto}${formaInfo?`\n${formaInfo}`:''} PP ${atual.ilimitado?'Ilimitado':`${atual.atual-1}/${atual.max}`}.${atual.move.salvaguarda&&!c.sheerForceAtivo?`\n🛡️ Efeito secundário: alvo faz ${c.save} contra CD ${c.cd??'indicada na descrição'} (quando ocorrer a condição descrita).`:''}${!c.danoDisponivel?'\n✨ Sem dados padrão de dano: resolva o efeito pela descrição.':''}`);
        }else{
@@ -13533,7 +13588,7 @@ function ativarMove6Pmp(token) {
           return;
         }
         // Acerto direto e suporte sem buff próprio mantêm a ação anterior.
-        if(!atual.ilimitado)await salvar({[PMP6_PP]:atual.atual-1});
+        if(!atual.ilimitado)await salvar({[pmp66Chave(PMP6_PP)]:atual.atual-1});
         const formaInfo=await pmp51StanceAposMove(token,atual.move);
         const ppTexto=atual.ilimitado?'Ilimitado':`${atual.atual-1}/${atual.max}`;
         if(c.modo==='direto')informar(`⚡ ${atual.move.id} usado sem BA/CD. PP ${ppTexto}. ${formaInfo?formaInfo+' ':''}${c.danoDisponivel?'Role o dano separadamente.':'Resolva o efeito da descrição.'}`);
@@ -13707,7 +13762,7 @@ function ativarMove6Pmp(token) {
 }
 // ===== FIM DO EXPERIMENTO MOVE 6 =====
 
-function mostrarFichaPokemonMoves(token) { const app = document.querySelector("#app");
+function mostrarFichaPokemonMoves(token) { pmp66EscolherSlot(token); const app = document.querySelector("#app");
 const proficiencia = proficienciaPorNivelPokemonPmp(token);
 const buffs = {};
 BUFFS.forEach( (buff) => { buffs[buff.id] = Number( token.metadata[
@@ -14440,7 +14495,8 @@ app.innerHTML = `
       margin:3px 0 5px;
       line-height:1.05;
     ">Moves</h3>
-    ${htmlGolpes}
+    <div hidden aria-hidden="true">${htmlGolpes}</div>
+    ${pmp66HtmlSlots(token)}
     ${htmlMove6Pmp(token)}
     ${htmlSeletorMovesPokemonPmp()}
     ${ESTILO_PMP6}
@@ -14461,6 +14517,7 @@ app.innerHTML = `
 ativarCabecalhoPokemon(token);
 ativarSeletorMovesPokemonPmp(token);
 ativarMove6Pmp(token);
+pmp66AtivarSlots(token);
 pmp61AtivarBarreiras(token);
 function atualizarBuffsPagina() { BUFFS.forEach( (buff) => { const campoBuff = document.querySelector(
 `#buff-${buff.id}`
@@ -18752,6 +18809,170 @@ function ativarTalentosPokemonCatalogo(token) {
 }
 // ===== FIM TALENTOS DE POKÉMON =====
 
+
+// V66 — importador do JSON gerado pelo aplicativo PokédexPMP.
+// O JSON do app usa os campos de PV invertidos em relação à ficha Owlbear:
+// hp.current = PV MÁXIMOS; hp.max = PV ATUAIS (regra confirmada pelo usuário).
+function pmp66RepararTextoApp(valor){
+  return String(valor??'').replace(/Ã/g,'Á').replace(/Ã¡/g,'á').replace(/Ã©/g,'é').replace(/Ãª/g,'ê').replace(/Ã§/g,'ç').replace(/Ã³/g,'ó').replace(/Ã­/g,'í').replace(/Ã£/g,'ã');
+}
+function pmp66PlanejarImportacao(json){
+  if(typeof json!=='string'||json.length>150000)throw new Error('JSON vazio ou excessivamente grande.');
+  let data;
+  try{data=JSON.parse(json.trim());}catch{throw new Error('JSON inválido: verifique se copiou o texto completo.');}
+  if(!data||typeof data!=='object'||Array.isArray(data)||typeof data.species?.current!=='string'||!data.level)
+    throw new Error('Este arquivo não parece ser uma ficha de Pokémon do PokédexPMP.');
+  const especie=String(data.species.current||'').trim();
+  const registro=POKEDEX_ESPECIES_POR_NOME.get(especie);
+  if(!registro)throw new Error(`Espécie "${especie}" não encontrada no catálogo do plugin.`);
+  const nivel=Number(data.level.current);
+  if(!Number.isInteger(nivel)||nivel<1||nivel>100)throw new Error('Nível inválido no JSON.');
+  const pvMax=Number(data.hp?.current),pvAtual=Number(data.hp?.max);
+  if(!Number.isInteger(pvMax)||pvMax<1||!Number.isInteger(pvAtual)||pvAtual<0||pvAtual>pvMax)
+    throw new Error('HP inválido: esperado hp.current = máximo e hp.max = atual (0 a máximo).');
+  const atributos=data.attributes||{};
+  const status={};
+  const pares={STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'};
+  for(const [sigla,id] of Object.entries(pares)){
+    const base=Number(registro[4+POKEDEX_ATRIBUTOS_PMP.indexOf(id)]);
+    const parcelas=[atributos[sigla],atributos.custom?.[sigla],atributos.increased?.[sigla],atributos.nature?.[sigla],data.vitamins?.attributes?.[sigla]];
+    if(!parcelas.every(v=>v==null || (Number.isFinite(Number(v))&&Math.abs(Number(v))<=150)))throw new Error(`Atributo ${sigla} inválido.`);
+    status[id]=Math.trunc(base+parcelas.reduce((s,v)=>s+Number(v||0),0));
+  }
+  const nomesTalentos=[];const naoMapeados=[];
+  for(const nomeOriginal of Array.isArray(data.feats)?data.feats:[]){
+    const nome=pmp66RepararTextoApp(nomeOriginal);
+    const encontrado=TALENTOS_PMP_NOMES.find(v=>normalizarBuscaPokedexPmp(v)===normalizarBuscaPokedexPmp(nome));
+    if(encontrado&&!nomesTalentos.includes(encontrado))nomesTalentos.push(encontrado);
+    else if(!encontrado)naoMapeados.push(`Talento: ${nome}`);
+  }
+  if(nomesTalentos.length>6)throw new Error('O aplicativo forneceu mais de seis talentos.');
+  const habilidadeNome=String(Array.isArray(data.abilities)?data.abilities[0]||'':'').trim();
+  const habilidade=habilidadeNome?nomeCanonicoHabilidadePokemonPmp(habilidadeNome):'';
+  if(habilidadeNome&&!habilidade)naoMapeados.push(`Habilidade: ${habilidadeNome}`);
+  const movimentos=[];
+  for(const [nome,dados] of Object.entries(data.moves||{})){
+    const m=moveCatalogoPmp(nome);
+    if(!m){naoMapeados.push(`Move: ${nome}`);continue;}
+    const index=Math.trunc(Number(dados?.index));
+    const slot=index>=1&&index<=6?index:null;
+    movimentos.push({move:m,slot,pp:Math.max(0,Math.trunc(Number(dados?.pp)||0)),ppup:Math.max(0,Math.min(10,Math.trunc(Number(dados?.pp_up)||0)))});
+  }
+  if(movimentos.length>6)throw new Error('Este JSON contém mais de seis Moves.');
+  const usados=new Set();
+  movimentos.forEach(m=>{if(m.slot&& !usados.has(m.slot))usados.add(m.slot);else m.slot=null;});
+  movimentos.forEach(m=>{if(!m.slot){m.slot=[1,2,3,4,5,6].find(i=>!usados.has(i));usados.add(m.slot);}});
+  return {data,especie,registro,nivel,pvMax,pvAtual,status,talentos:nomesTalentos,habilidade,movimentos,naoMapeados};
+}
+function pmp66MetadadosImportados(base,plano){
+  const m={...base};
+  // Limpa a Nature anterior antes de carregar a base oficial da nova espécie.
+  delete m[META_SELVAGEM_NATURE];delete m[`${PREFIX}/selvagem-nature-aplicada`];
+  delete m[`${PREFIX}/pokemon-level`];
+  aplicarEspeciePokemonLv1NaFicha(m,plano.registro,plano.nivel);
+  m[`${PREFIX}/pokemon-level`]=Math.max(plano.nivel,nivelMinimoEspeciePokemonPmp(plano.especie));
+  for(const [id,valor] of Object.entries(plano.status))m[`${PREFIX}/status-${id}`]=valor;
+  const pares={STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'};
+  const deltas={};
+  for(const [sigla,id] of Object.entries(pares))deltas[id]=Number(plano.data.attributes?.nature?.[sigla]||0);
+  m[META_SELVAGEM_NATURE]={nome:String(plano.data.nature||''),atributos:deltas};
+  // Status já inclui a Nature do app: marcador evita aplicá-la duas vezes.
+  m[`${PREFIX}/selvagem-nature-aplicada`]=true;
+  m[`${PREFIX}/pokemon-habilidade`]=plano.habilidade;
+  m[META_POKEMON_TALENTOS_CATALOGO]=[...plano.talentos,...Array(6).fill('')].slice(0,6);
+  m[PMP_V23_LEALDADE]=Math.max(0,Math.min(3,Math.trunc(Number(plano.data.loyalty)||0)));
+  m[`${PREFIX}/pmp66-app-experiencia`]=Math.max(0,Number(plano.data.exp)||0);
+  m[`${PREFIX}/pmp66-app-genero`]=plano.data.gender??null;
+  m[`${PREFIX}/pmp66-importacao-nao-mapeados`]=[...plano.naoMapeados];
+  for(let i=1;i<=6;i++){
+    const mov=plano.movimentos.find(v=>v.slot===i),prefixo=`${PREFIX}/golpe${i}`;
+    m[`${prefixo}CatalogoId`]=mov?.move.id||'';
+    m[`${prefixo}Nome`]=mov?.move.id||'';
+    const ilimitado=mov?.move.pp==='Ilimitado';
+    const baseMax=mov&&!ilimitado?Number(mov.move.pp)+(plano.talentos.includes('Incansável')?1:0)+mov.ppup:0;
+    m[`${prefixo}PPMax`]=ilimitado?'Ilimitado':baseMax;
+    m[`${prefixo}PPAtual`]=ilimitado?'Ilimitado':mov?Math.min(baseMax,mov.pp):0;
+    m[`${prefixo}Modalidade`]='corpo';
+    m[`${PREFIX}/move${i}-ultimo-teste-cd`]='';
+    m[`${PREFIX}/move${i}-cd-dano-automatico`]=null;
+  }
+  // Recalcula os derivados do catálogo e registra uma correção de HP para
+  // preservar EXATAMENTE os PV do aplicativo, inclusive após mudanças futuras.
+  m[PMP_V36_AJUSTE_HP_MAX]=0;
+  atualizarDerivadosPokemonPmp(m,true);
+  const calculado=calculaHpPokemonPmp({metadata:m},false);
+  if(calculado) m[PMP_V36_AJUSTE_HP_MAX]=plano.pvMax-calculado.hp;
+  m[`${PREFIX}/hpMax`]=plano.pvMax;
+  m[`${PREFIX}/hpAtual`]=plano.pvAtual;
+  return m;
+}
+async function pmp66SalvarImportacao(token,plano){
+  if(!(await OBR.scene.isReady()))throw new Error('Cena não está pronta.');
+  const anterior=await pegarTokenAtualizado(token.id);
+  if(!anterior||anterior.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Ficha Pokémon não encontrada.');
+  const novo=pmp66MetadadosImportados(anterior.metadata,plano);
+  await OBR.scene.items.updateItems([token.id],items=>{
+    const item=items.find(v=>String(v.id)===String(token.id));
+    if(!item||item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')throw new Error('Pokémon mudou durante a importação.');
+    item.metadata={...item.metadata,...novo};
+  });
+  const salvo=await pegarTokenAtualizado(token.id);
+  if(!salvo)throw new Error('Não foi possível verificar a ficha importada.');
+  if(Number(salvo.metadata[`${PREFIX}/hpAtual`])!==plano.pvAtual||Number(salvo.metadata[`${PREFIX}/hpMax`])!==plano.pvMax)
+    throw new Error('A gravação retornou HP diferente do JSON. Confira o token.');
+  Object.assign(token.metadata,salvo.metadata);
+  try{
+    const ca=Number(salvo.metadata[`${PREFIX}/ca`]||10)+bonusCaTalentosPmp(salvo)+bonusCaMegaDoToken(salvo)+normalizarEstagioBuff(salvo.metadata[`${PREFIX}/buff-evas`]||0,'evas');
+    await criarStatusNoToken(salvo,plano.pvAtual,plano.pvMax,ca);
+  }catch(err){console.warn('Importação salva; falhou atualizar HUD:',err);}
+  return salvo;
+}
+function pmp66AtivarImportacaoPokemon(token){
+  const $=id=>document.getElementById(id),botao=$('pmp66ReceberAbrir');
+  if(!botao)return;
+  let plano=null,ocupado=false;
+  const status=$('pmp66ReceberPrevia'),confirmar=$('pmp66ReceberConfirmar');
+  $('pmp66MestreTipo')?.addEventListener('change',async e=>{
+    const tipo=String(e.target.value||'');
+    if(tipo&&!MEGA_TIPOS_VALIDOS.includes(tipo))return;
+    const mensagem=$('pmp66MestreMensagem');
+    try{
+      await OBR.scene.items.updateItems([token.id],itens=>{
+        for(const item of itens)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')item.metadata[PMP66_MESTRE_TIPO]=tipo;
+      });
+      token.metadata[PMP66_MESTRE_TIPO]=tipo;
+      if(mensagem)mensagem.textContent=`✓ Mestre do Tipo: ${PMP_TIPOS_PTBR[tipo]||'nenhum'}.`;
+    }catch(err){if(mensagem)mensagem.textContent='Erro ao salvar: '+String(err?.message||err);}
+  });
+  botao.addEventListener('click',()=>{$('pmp66ReceberPainel').hidden=!$('pmp66ReceberPainel').hidden;});
+  $('pmp66ReceberArquivo')?.addEventListener('change',async e=>{
+    const arquivo=e.target.files?.[0];if(!arquivo)return;
+    if(arquivo.size>150000){status.textContent='Arquivo JSON muito grande.';return;}
+    $('pmp66ReceberTexto').value=await arquivo.text();plano=null;confirmar.hidden=true;
+  });
+  $('pmp66ReceberTexto').addEventListener('input',()=>{plano=null;confirmar.hidden=true;status.textContent='';});
+  $('pmp66ReceberVerificar').addEventListener('click',()=>{
+    try{
+      plano=pmp66PlanejarImportacao($('pmp66ReceberTexto').value);
+      status.textContent=`✅ ${plano.especie} · Nível ${plano.nivel} · HP ${plano.pvAtual}/${plano.pvMax}\nHabilidade: ${plano.habilidade||'não mapeada'}\n${plano.movimentos.length} Moves · ${plano.talentos.length} talentos`+(plano.naoMapeados.length?`\n⚠️ Não reconhecidos: ${plano.naoMapeados.join(', ')}`:'')+'\nConfira os valores antes de importar: os dados atuais do token serão substituídos.';
+      confirmar.hidden=false;
+    }catch(err){plano=null;confirmar.hidden=true;status.textContent='❌ '+String(err?.message||err);}
+  });
+  confirmar.addEventListener('click',async()=>{
+    if(ocupado||!plano)return;
+    if(!confirm(`Substituir a ficha Pokémon atual pelos dados de ${plano.especie} (nível ${plano.nivel})?`))return;
+    ocupado=true;confirmar.disabled=true;
+    try{
+      const salvo=await pmp66SalvarImportacao(token,plano);
+      PMP66_SLOTS_ATIVOS.set(String(token.id),1);
+      mostrarFichaPokemonPericias(salvo);
+      const caixa=document.getElementById('pmp66MestreMensagem');
+      if(caixa)caixa.textContent=`✓ ${plano.especie} importado com sucesso (${plano.pvAtual}/${plano.pvMax} PV).`;
+    }catch(err){status.textContent='❌ '+String(err?.message||err);}
+    finally{ocupado=false;if(confirmar.isConnected)confirmar.disabled=false;}
+  });
+}
+
 function mostrarFichaPokemonPericias( token ) { const app = document.querySelector("#app");
 const valoresPericias = {};
 PERICIAS.forEach( (grupo) => { grupo.pericias.forEach( (pericia) => { valoresPericias[pericia.id]=valorPericiaPokemonV23(token,pericia.id,grupo.atributo); } ); } );
@@ -18813,11 +19034,24 @@ app.innerHTML = `
         Salvar Perícias
       </button>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px;">
-        <button id="copiarFichaPokemon" type="button" style="min-height:38px!important;padding:7px!important;font-size:9px;font-weight:900;cursor:pointer;">COPIAR FICHA</button>
-        <button id="colarFichaPokemon" type="button" style="min-height:38px!important;padding:7px!important;font-size:9px;font-weight:900;cursor:pointer;">COLAR FICHA</button>
-      </div>
-      <div id="mensagemCopiaFichaPokemon" style="min-height:15px;margin-top:5px;text-align:center;font-size:8px;font-weight:800;color:#6a7f99;">Use isso para passar a ficha para o token de uma evolução.</div>
+      <section class="pmp66MestreReceber" style="margin-top:13px;padding:11px;border:1px solid #2286bd;border-radius:10px;background:#f1f8ff;display:grid;gap:8px;">
+        <label for="pmp66MestreTipo" style="font-weight:900;font-size:12px">⭐ MESTRE DO TIPO</label>
+        <select id="pmp66MestreTipo" data-no-autosave="1" style="width:100%;min-height:36px!important">
+          <option value="">Nenhum tipo escolhido</option>
+          ${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${esc(t)}" ${pmp66MestreTipo(token)===t?'selected':''}>${esc(PMP_TIPOS_PTBR[t]||t)}</option>`).join('')}
+        </select>
+        <small>+2 BA em todos os ataques, +2 dano em qualquer golpe danoso e mais +2 dano nos golpes do tipo escolhido. A CD não recebe bônus.</small>
+        <div id="pmp66MestreMensagem" role="status" style="font-size:10px"></div>
+        <button id="pmp66ReceberAbrir" type="button" style="width:100%;min-height:38px!important;font-weight:900">📥 RECEBER · JSON POKÉDEXPMP</button>
+        <div id="pmp66ReceberPainel" hidden style="display:grid;gap:6px;border-top:1px solid #a8cbe2;padding-top:8px">
+          <label for="pmp66ReceberTexto" style="font-size:10px;font-weight:800">Cole o código exportado pelo aplicativo:</label>
+          <textarea id="pmp66ReceberTexto" data-no-autosave="1" rows="7" spellcheck="false" placeholder='{"species":{"current":"Larvesta"},"level":{"current":13},"hp":{...}}' style="width:100%;font:10px monospace"></textarea>
+          <input id="pmp66ReceberArquivo" type="file" accept=".json,application/json" data-no-autosave="1" aria-label="Ou escolher arquivo JSON">
+          <button id="pmp66ReceberVerificar" type="button">🔎 VERIFICAR JSON</button>
+          <div id="pmp66ReceberPrevia" role="status" style="white-space:pre-line;font-size:10px"></div>
+          <button id="pmp66ReceberConfirmar" type="button" hidden>✅ CONFIRMAR IMPORTAÇÃO PARA ESTE POKÉMON</button>
+        </div>
+      </section>
     `;
 ativarCabecalhoPokemon(token);
 ativarTalentosPokemonCatalogo(token);
@@ -18856,37 +19090,8 @@ document.querySelector('#salvarPokemonPericias')?.addEventListener('click', asyn
   if (mensagem) mensagem.textContent = '✓ Perícias salvas.';
 });
 
-document.querySelector('#copiarFichaPokemon')?.addEventListener('click', async () => {
-  const mensagem = document.querySelector('#mensagemCopiaFichaPokemon');
-  try {
-    await salvarPericiasPokemonDaTela();
-    const atualizado = await pegarTokenAtualizado(token.id) || token;
-    const pacote = guardarCopiaFichaPokemon(atualizado);
-    if (mensagem) mensagem.textContent = `✓ Ficha de ${pacote.nomeOrigem} copiada.`;
-  } catch (erro) {
-    console.error('Erro ao copiar ficha do Pokémon:', erro);
-    if (mensagem) mensagem.textContent = erro?.message || 'Não foi possível copiar a ficha.';
-  }
-});
+pmp66AtivarImportacaoPokemon(token);
 
-document.querySelector('#colarFichaPokemon')?.addEventListener('click', async () => {
-  const mensagem = document.querySelector('#mensagemCopiaFichaPokemon');
-  const pacote = lerCopiaFichaPokemon();
-  if (!pacote) {
-    if (mensagem) mensagem.textContent = 'Nenhuma ficha foi copiada ainda.';
-    return;
-  }
-  if (!confirm(`Colar a ficha de ${pacote.nomeOrigem || 'Pokémon'} neste token? Os dados atuais da ficha serão substituídos.`)) return;
-  try {
-    const atualizado = await colarCopiaFichaPokemonNoToken(token, pacote);
-    mostrarFichaPokemonPericias(atualizado);
-    const mensagemNova = document.querySelector('#mensagemCopiaFichaPokemon');
-    if (mensagemNova) mensagemNova.textContent = `✓ Ficha de ${pacote.nomeOrigem || 'Pokémon'} colada neste token.`;
-  } catch (erro) {
-    console.error('Erro ao colar ficha do Pokémon:', erro);
-    if (mensagem) mensagem.textContent = erro?.message || 'Não foi possível colar a ficha.';
-  }
-});
 }
 
 let versaoConsultaSelecao = 0;
