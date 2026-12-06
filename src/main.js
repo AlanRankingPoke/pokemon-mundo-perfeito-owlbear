@@ -1,6 +1,21 @@
 import OBR, { buildImage, buildShape, buildText } from "@owlbear-rodeo/sdk";
 import "./style.css";
 const PREFIX = "pokemon-mundo-perfeito";
+// V65 — gravações da aba STATUS são serializadas por Pokémon.
+// Mantém a ordem de cliques/auto-save e recupera a fila após uma gravação que falhou.
+const pmp65FilasSalvarStatus = new Map();
+function pmp65SerializarSalvarStatus(tokenId, operacao) {
+  const anterior = pmp65FilasSalvarStatus.get(tokenId) || Promise.resolve();
+  const tarefa = anterior.catch(() => {}).then(operacao);
+  pmp65FilasSalvarStatus.set(tokenId, tarefa);
+  void tarefa.then(() => {
+    if (pmp65FilasSalvarStatus.get(tokenId) === tarefa) pmp65FilasSalvarStatus.delete(tokenId);
+  }, () => {
+    if (pmp65FilasSalvarStatus.get(tokenId) === tarefa) pmp65FilasSalvarStatus.delete(tokenId);
+  });
+  return tarefa;
+}
+
 // V63 — Barreiras compactas, restaurar PP e falha crítica em CD de dano.
 // V61 — Barreiras pessoais manuais no Move 6 + redução real de dano na Calculadora de HP.
 // A duração diminui no FINAL do próprio turno na iniciativa, sem cobrança dupla.
@@ -88,21 +103,29 @@ function pmp61AtivarBarreiras(token){
   let fila=Promise.resolve();
   const salvar=(id,alteracao)=>{
     fila=fila.catch(()=>{}).then(async()=>{
-      const salvo=(await OBR.scene.items.getItems([token.id]))?.[0]||token;
-      const estado=pmp61EstadoBarreiras(salvo);
-      const anterior=estado[id];
-      if(!anterior)return;
-      const novo={...anterior,...alteracao};
-      novo.divisor=Number(novo.divisor)===3?3:2;
-      novo.turnos=Math.max(0,Math.min(99,Math.trunc(Number(novo.turnos)||0)));
-      if(novo.ativo && novo.turnos===0)novo.turnos=5;
-      if(novo.turnos===0)novo.ativo=false;
-      estado[id]=novo;
+      // Lê e modifica no mesmo updateItems para não sobrescrever turnos
+      // avançados pela iniciativa entre uma leitura e a gravação da UI.
+      let estadoAtual=null;
       await OBR.scene.items.updateItems([token.id],items=>{
-        for(const item of items){if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')item.metadata[PMP61_META_BARREIRAS]=estado;}
+        for(const item of items){
+          if(item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;
+          const estado=pmp61EstadoBarreiras(item);
+          const anterior=estado[id];
+          if(!anterior)continue;
+          const novo={...anterior,...alteracao};
+          novo.divisor=Number(novo.divisor)===3?3:2;
+          novo.turnos=Math.max(0,Math.min(99,Math.trunc(Number(novo.turnos)||0)));
+          if(novo.ativo && novo.turnos===0)novo.turnos=5;
+          if(novo.turnos===0)novo.ativo=false;
+          estado[id]=novo;
+          item.metadata[PMP61_META_BARREIRAS]=estado;
+          estadoAtual=estado;
+        }
       });
-      token.metadata[PMP61_META_BARREIRAS]=estado;
-      pmp61AtualizarBarreirasNaTela(token.id,estado);
+      if(estadoAtual){
+        token.metadata[PMP61_META_BARREIRAS]=estadoAtual;
+        pmp61AtualizarBarreirasNaTela(token.id,estadoAtual);
+      }
     }).catch(err=>{console.error('Erro ao salvar barreira:',err);alert('Não foi possível salvar a barreira. '+(err?.message||String(err)));});
   };
   painel.addEventListener('click',evento=>{
@@ -11722,12 +11745,28 @@ ativarCalculadoraHp();
 ativarMovimentacaoComVelocidade(token, estagioVelocidade, megaAtivaStatus ? megaDistribuicaoStatus.movimentos : {});
 // Repara imediatamente as fichas antigas com velocidades zeradas, mantendo edições explícitas.
 void pmp54CorrigirMovimentosSalvos(token);
-document .querySelector( "#salvarPokemonStatus" ) .addEventListener( "click", async () => { const botaoSalvarStatus = document.querySelector("#salvarPokemonStatus"); const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === "1"; if (botaoSalvarStatus) { botaoSalvarStatus.dataset.aplicarCalculadora = "0"; } const dados = await pegarHpCaDaTela(aplicarCalculadora,token); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
+document.querySelector('#salvarPokemonStatus').addEventListener('click', async () => {
+  const botaoSalvarStatus = document.querySelector('#salvarPokemonStatus');
+  // Captura o contexto da calculadora antes de entrar na fila.
+  const aplicarCalculadora = botaoSalvarStatus?.dataset.aplicarCalculadora === '1';
+  if (botaoSalvarStatus) botaoSalvarStatus.dataset.aplicarCalculadora = '0';
+  try {
+    await pmp65SerializarSalvarStatus(token.id, async () => {
+      // Não deixar um autosave tardio sobrescrever uma locomoção/buff em gravação.
+      await salvamentoMovimentoPendente.catch(() => {});
+      await salvamentoBuffPendente.catch(() => {});
+      if (!document.body.contains(botaoSalvarStatus)) return; // A ficha foi trocada.
+      const dados = await pegarHpCaDaTela(aplicarCalculadora,token); if (!dados) { return; } const movimentoCaminhadaNovo = pegarMovimentoBase( "movimentoCaminhada" ); const movimentoEscaladaNovo = pegarMovimentoBase( "movimentoEscalada" ); const movimentoVooNovo = pegarMovimentoBase( "movimentoVoo" ); const movimentoNatacaoNovo = pegarMovimentoBase( "movimentoNatacao" ); const movimentoEscavacaoNovo = pegarMovimentoBase( "movimentoEscavacao" ); const movimentoFlutuacaoNovo = pegarMovimentoBase( "movimentoFlutuacao" ); const nivelPokemonBruto = document .querySelector("#nivelPokemon") ?.value .trim() ?? ""; const novoNivelPokemon = nivelPokemonBruto === "" && !dadoVidaPokemonPmp(token) ? ""
  : Math.max(nivelMinimoPokemonPmp(token), Math.min(100, Math.trunc( Number(nivelPokemonBruto) || nivelPokemonPmp(token) )));
 const novaProficiencia=proficienciaPokemonPorNivelPmp(novoNivelPokemon!==""?novoNivelPokemon:nivelPokemonPmp(token));
 const campoNivelPokemon=document.querySelector("#nivelPokemon");
 if(campoNivelPokemon&&novoNivelPokemon!=="") campoNivelPokemon.value=String(novoNivelPokemon); const novaIniciativa = document .querySelector("#iniciativa") .value .trim(); const iniciativaAlertaAtiva = false; // limpa o botão manual legado: só o talento concede Alerta
-const iniciativaHabilidadeAtiva = false; // remove qualquer ativação manual legada const iniciativaDobrarAtiva = document .querySelector("#iniciativaDobrar") ?.value === "1"; const novosStatus = {}; const novosModificadores = {}; const novasSalvaguardas = {}; ATRIBUTOS.forEach((atributo) => {
+const iniciativaHabilidadeAtiva = false; // Sem botão manual: só a habilidade escolhida tem controle.
+const iniciativaDobrarAtiva = document.querySelector('#iniciativaDobrar')?.value === '1';
+const novosStatus = {};
+const novosModificadores = {};
+const novasSalvaguardas = {};
+ATRIBUTOS.forEach((atributo) => {
   const statusTela = Number(String(document.querySelector(`#status-${atributo}`)?.value ?? "").trim().replace(",", "."));
   const bonusStatusMega = megaAtivaStatus ? (Number(megaDistribuicaoStatus.atributos?.[atributo]) || 0) : 0;
   const bonusTalentos=bonusAtributosTalentosPmp(token)[atributo]||0;
@@ -11740,7 +11779,9 @@ const iniciativaHabilidadeAtiva = false; // remove qualquer ativação manual le
 });
 const caBaseParaSalvar = dados.caBase - (megaAtivaStatus ? megaDistribuicaoStatus.ca : 0)-bonusCaTalentosPmp(token);
 const hpMaxFoiEditado=document.querySelector('#hpMax')?.dataset.hpMaxEditado==='1';
-await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of items) { item.metadata[
+await OBR.scene.items.updateItems( [token.id], (items) => { for (const item of items) {
+  if(item.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')continue;
+  item.metadata[
 `${PREFIX}/hpAtual`
 ] = dados.hpAtual; item.metadata[
 `${PREFIX}/hpMax`
@@ -11798,7 +11839,16 @@ const hpMaxFinal=Number(token.metadata[`${PREFIX}/hpMax`]??dados.hpMax);
 document.querySelector("#hpAtual").value=hpAtualFinal;
 document.querySelector("#hpMax").value=hpMaxFinal;
 if(dados.calculadoraAplicada)document.querySelector("#alterarHp").value="";
-await criarStatusNoToken(token,hpAtualFinal,hpMaxFinal,dados.ca); } ); }
+await criarStatusNoToken(token,hpAtualFinal,hpMaxFinal,dados.ca);
+    });
+  } catch(erro) {
+    console.error('V65: falha ao salvar a ficha Pokémon:',erro);
+    const aviso=document.getElementById('mensagemStatusPokemon') || document.getElementById('pmpLealdadeCompacto');
+    if (aviso) aviso.title='Erro no salvamento: '+(erro?.message||String(erro));
+    alert('Não foi possível salvar a ficha Pokémon. '+(erro?.message||String(erro)));
+  }
+});
+}
 // V53: Mega +CON reajusta HP, Alerta só por talento, movimento por espécie oficial.
 // V52: auditoria dos 18 amplificadores de tipo (Mystic Water, Magnet etc),
 // Alerta +5 automático e Mobilidade +3 m em cada deslocamento existente.
