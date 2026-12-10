@@ -2505,9 +2505,15 @@ if(!id)return;try{const dono=(await OBR.scene.items.getItems([id]))?.find(it=>St
 console.warn($T[10],err);}}function pmp76DonoVinculado(_1c,_2c=null){if(_1c?.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')return null;const id=String(_1c.id||''),_3c=String(_1c.metadata[_Fb]||'');const info=separarChaveSlotTreinador(_1c.metadata[_Gb]);
 if(!id|| !_3c|| !info)return null;const dono=_2c?_2c.find(it=>String(it.id)===_3c):pmp76DonosCena.get(_3c);if(dono?.metadata?.[`${PREFIX}/tipoFicha`]!=='treinador')return null;const slot=dono.metadata[_H]?.[info.grupo]?.[info.indice];return slot&&String(slot.campoId||'')===id?dono:null;
 }function pmp73TreinadorAsAtivo(tokenId,_4c){if(!Array.isArray(_4c))return false;const pokemon=_4c.find(it=>String(it?.id)===String(tokenId||''));const dono=pmp76DonoVinculado(pokemon,_4c);return!!dono&&classeAtivaNoNivel(dono,'treinador-as',2);
-}function pmp76TiposEspecializados(dono){const tipos=normalizarEspecializacoesTreinador(dono?.metadata?.[_I]).map(id=>especializacaoPorId(id)?.tipo).filter(Boolean);return MEGA_TIPOS_VALIDOS.filter(t=>tipos.some(pt=>normalizarBuscaPokedexPmp(pt)===normalizarBuscaPokedexPmp({
-Ground:'Terra',Grass:'Grama'}[t]||_ac[t]||t)));}function pmp76MestreDoTreinador(dono){const tipo=String(dono?.metadata?.[_g]||'');return normalizarTalentosTreinador(dono?.metadata?.[_J]).includes('mestre-tipo')&&MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';
-}function pmp76GuruDoTreinador(dono){return!!dono&&classeAtivaNoNivel(dono,'guru',9);}function pmp76GuruAtivo(token){return pmp76GuruDoTreinador(pmp76DonoVinculado(token));}function pmp76OpcoesHabilidade2(_5c){const _6c=pmp69HabilidadesDaEspecie(_5c?.metadata?.[_7b]);
+}// V79 — Mestre do Tipo: uma escolha independente por slot, com migração da V78.
+function pmp79TiposPorSlot(dono){const talentos=normalizarTalentosTreinador(dono?.metadata?.[_J]),salvo=dono?.metadata?.[_g];const usados=new Set();return talentos.map((id,i)=>{if(id!=='mestre-tipo')return '';const t=Array.isArray(salvo)?salvo[i]:i===talentos.indexOf('mestre-tipo')?salvo:'';if(!MEGA_TIPOS_VALIDOS.includes(t)||usados.has(t))return '';usados.add(t);return t;});}
+function pmp79TiposMestres(dono){return pmp79TiposPorSlot(dono).filter(Boolean);}
+function pmp79TiposCorrespondentes(pokemon,dono=pmp76DonoVinculado(pokemon)){const atuais=tiposAtivosPokemonPmp(pokemon);return pmp79TiposMestres(dono).filter(t=>atuais.includes(t));}
+function pmp79RotuloTipos(tipos){return tipos.map(t=>_ac[t]||t).join(' / ');}
+function pmp79HtmlMestre(dono,indice){const tipos=pmp79TiposPorSlot(dono),atual=tipos[indice];return `<div style="margin-top:7px;text-align:left"><label for="pmp79Mestre-${indice}" style="font-size:10px;font-weight:900">⭐ TIPO MESTRE ${indice+1}</label><select id="pmp79Mestre-${indice}" data-pmp79-mestre="${indice}" data-no-autosave="1" style="width:100%;min-height:30px"><option value="">Escolher tipo...</option>${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${t}" ${atual===t?'selected':''} ${tipos.some((v,i)=>i!==indice&&v===t)?'disabled':''}>${esc(_ac[t]||t)}</option>`).join('')}</select><small style="display:block;font-size:9px">18 tipos disponíveis. Sem exigir especialização. Bônus na equipe e PC.</small><small data-pmp79-aviso="${indice}" role="status"></small></div>`;}
+async function pmp79SalvarTipo(dono,indice,tipo){if(!Number.isInteger(indice)||indice<0||indice>=5||tipo!==''&&!MEGA_TIPOS_VALIDOS.includes(tipo))throw new Error('Escolha um dos 18 tipos válidos.');let salvo;await OBR.scene.items.updateItems([dono.id],items=>{const item=items.find(it=>String(it.id)===String(dono.id));if(item?.metadata?.[`${PREFIX}/tipoFicha`]!=='treinador'||normalizarTalentosTreinador(item.metadata[_J])[indice]!=='mestre-tipo')throw new Error('Este slot não possui Mestre do Tipo.');const tipos=pmp79TiposPorSlot(item);if(tipo&&tipos.some((t,i)=>i!==indice&&t===tipo))throw new Error('Escolha um tipo diferente do outro Mestre do Tipo.');tipos[indice]=tipo;item.metadata[_g]=tipos;salvo=tipos;});if(!salvo)throw new Error('Não foi possível salvar o tipo.');const atualizado=await pegarTokenAtualizado(dono.id);if(!atualizado)throw new Error('Não foi possível confirmar o tipo salvo.');dono.metadata[_g]=atualizado.metadata[_g];dono.metadata[_J]=atualizado.metadata[_J];pmp76DonosCena.set(String(dono.id),atualizado);return atualizado;}
+function pmp79AtivarMestres(dono){const seletores=[...document.querySelectorAll('[data-pmp79-mestre]')];let ocupado=false;const atualizar=()=>{const tipos=pmp79TiposPorSlot(dono);for(const sel of seletores){const i=Number(sel.dataset.pmp79Mestre);sel.value=tipos[i]||'';for(const op of sel.options)op.disabled=!!op.value&&tipos.some((t,j)=>j!==i&&t===op.value);sel.disabled=ocupado;}};for(const sel of seletores)sel.addEventListener('change',async()=>{if(ocupado){atualizar();return;}const i=Number(sel.dataset.pmp79Mestre),tipo=sel.value,aviso=document.querySelector(`[data-pmp79-aviso="${i}"]`);ocupado=true;for(const s of seletores)s.disabled=true;try{await pmp79SalvarTipo(dono,i,tipo);if(aviso)aviso.textContent='✓ Equipe e PC atualizados.';}catch(e){if(aviso)aviso.textContent=String(e?.message||e);}finally{ocupado=false;atualizar();}});atualizar();}
+function pmp76GuruDoTreinador(dono){return!!dono&&classeAtivaNoNivel(dono,'guru',9);}function pmp76GuruAtivo(token){return pmp76GuruDoTreinador(pmp76DonoVinculado(token));}function pmp76OpcoesHabilidade2(_5c){const _6c=pmp69HabilidadesDaEspecie(_5c?.metadata?.[_7b]);
 const _7c=[...new Set([..._6c.normais,_6c.oculta].map(nomeCanonicoHabilidadePokemonPmp).filter(Boolean))];const primaria=String(_5c?.metadata?.[`${PREFIX}/pokemon-habilidade`]||'');return _7c.length>1?_7c.filter(h=>h!==primaria):[];}function pmp76Habilidade2Valida(_8c){
 const nome=nomeCanonicoHabilidadePokemonPmp(_8c?.metadata?.[_h]);return pmp76OpcoesHabilidade2(_8c).includes(nome)?nome:'';}function pmp76HabilidadesAtivas(_9c){const principal=pmp6HabilidadeAtiva(_9c);const segunda=pmp76GuruAtivo(_9c)?pmp76Habilidade2Valida(_9c):'';
 return[...new Set([principal,segunda].filter(Boolean))];}function pmp76TemHabilidade(token,nome){return pmp76HabilidadesAtivas(token).includes(nome);}function pmp76PatchManual(_ad,nome,ativa){const _bd=_ad?.metadata?.[_c];if(!pmp76GuruAtivo(_ad))return{
@@ -2530,8 +2536,7 @@ if(!pmp51EhAegislash(_zd)||iniciativaForaDoCampo(_zd))return false;const _Ad=for
 });_zd.metadata[_l]=_Ad;const _Bd=await pegarTokenAtualizado(_zd.id);if(_Bd){const hp=Number(_Bd.metadata?.[`${PREFIX}/hpAtual`]??0)||0;const max=Math.max(1,Number(_Bd.metadata?.[`${PREFIX}/hpMax`]??1)||1);const ca=Number(_Bd.metadata?.[`${PREFIX}/ca`]??10)+normalizarEstagioBuff(_Bd.metadata?.[`${PREFIX}/buff-evas`]??0,'evas')+bonusCaMegaDoToken(_Bd);
 try{await criarStatusNoToken(_Bd,hp,max,ca);}catch(erro){console.warn('Stance Change: HUD:',erro);}}return true;}async function pmp51StanceAposMove(_Cd,move){const _Dd=pmp74FormaParaMove(_Cd,move);if(!_Dd)return'';await pmp51AlterarForma(_Cd,_Dd);
 return`🛡️ Stance Change: Forma ${_Dd==='escudo'?'Escudo':'Lâmina'}.`;}const _n=new Map();let pmp66SlotAtivo=6;function pmp66Chave(_Ed,slot=pmp66SlotAtivo){const n=Math.trunc(Number(slot));if(n<1||n>6|| !Number.isInteger(n))throw new Error('Slot de Move inválido.');
-if(n===6)return _Ed;return String(_Ed).replace('/golpe6',`/golpe${n}`).replace('/move6-',`/move${n}-`);}function pmp66EscolherSlot(token){pmp66SlotAtivo=_n.get(String(token.id))||6;}function pmp66MestreTipo(_Fd){const t=pmp76MestreDoTreinador(pmp76DonoVinculado(_Fd));
-return t&&tiposAtivosPokemonPmp(_Fd).includes(t)?t:'';}function pmp66HtmlSlots(_Gd){const _Hd=pmp66SlotAtivo;return`${$T[11]}${[1,2,3,4,5,6].map(n=>{const chave=pmp66Chave(_Vb,n),legado=`${PREFIX}/golpe${n}Nome`;const id=String(_Gd.metadata?.[chave]||_Gd.metadata?.[legado]||'');
+if(n===6)return _Ed;return String(_Ed).replace('/golpe6',`/golpe${n}`).replace('/move6-',`/move${n}-`);}function pmp66EscolherSlot(token){pmp66SlotAtivo=_n.get(String(token.id))||6;}function pmp66MestreTipo(_Fd){return pmp79TiposCorrespondentes(_Fd)[0]||'';}function pmp66HtmlSlots(_Gd){const _Hd=pmp66SlotAtivo;return`${$T[11]}${[1,2,3,4,5,6].map(n=>{const chave=pmp66Chave(_Vb,n),legado=`${PREFIX}/golpe${n}Nome`;const id=String(_Gd.metadata?.[chave]||_Gd.metadata?.[legado]||'');
 const move=moveCatalogoPmp(id);return`${$T[13]}${n===_Hd?'ativo':''}" data-pmp66-slot="${n}" aria-pressed="${n===_Hd}"><b>MOVE ${n}</b><br>${esc(move?.id||'Escolher Move')}</button>`;}).join('')}${$T[12]}`;}function pmp66AtivarSlots(_Id){let _Jd=0;
 document.querySelectorAll('[data-pmp66-slot]').forEach(btn=>btn.addEventListener('click',async()=>{const _Kd=Number(btn.dataset.pmp66Slot);if(!Number.isInteger(_Kd)||_Kd<1||_Kd>6||_Kd===pmp66SlotAtivo)return;if(pmp6CdResolvendo||document.getElementById('pmp6Card')?.dataset?.ocupado==='1')return;
 if(pmp6CdPendente?.atacanteId===String(_Id.id))pmp6CancelarSelecaoCd();if(pmp51CuraPendente?.atacanteId===String(_Id.id))pmp51CancelarCura();const troca=++_Jd;const _Ld=await pegarTokenAtualizado(_Id.id);if(troca!==_Jd|| !btn.isConnected|| !_Ld||_Ld.metadata?.[`${PREFIX}/tipoFicha`]!=='pokemon')return;
@@ -2902,9 +2907,9 @@ await salvarRosterTreinador(_1k,_4k);}async function moverOuTrocarPokemonDoRoste
 const _bl=_al[_7k.grupo]?.[_7k.indice]||null;const slotDestino=_al[_8k.grupo]?.[_8k.indice]||null;if(!_bl)return;_al[_7k.grupo][_7k.indice]=slotDestino;_al[_8k.grupo][_8k.indice]=_bl;await salvarRosterTreinador(_9k,_al);const _cl=[];const _dl=_al[_7k.grupo][_7k.indice];
 const _el=_al[_8k.grupo][_8k.indice];if(_dl?.campoId){_cl.push({id:_dl.campoId,chave:chaveSlotTreinador(_7k.grupo,_7k.indice)});}if(_el?.campoId){_cl.push({id:_el.campoId,chave:chaveSlotTreinador(_8k.grupo,_8k.indice)});}for(const _fl of _cl){
 await OBR.scene.items.updateItems([_fl.id],items=>{for(const item of items){item.metadata[_Fb]=_9k.id;item.metadata[_Gb]=_fl.chave;}});}}function pmp76HtmlBeneficiosRoster(slot,dono,chave){if(!dono)return'';const _gl={metadata:slot.metadata||{}
-},tipo=pmp76MestreDoTreinador(dono);const _hl=tipo&&tiposAtivosPokemonPmp(_gl).includes(tipo);const guru=pmp76GuruDoTreinador(dono),as=classeAtivaNoNivel(dono,'treinador-as',2);if(!guru&& !as&& !_hl)return'';const _il=guru?pmp76OpcoesHabilidade2(_gl):[],
+},tipos=pmp79TiposCorrespondentes(_gl,dono);const _hl=tipos.length>0;const guru=pmp76GuruDoTreinador(dono),as=classeAtivaNoNivel(dono,'treinador-as',2);if(!guru&& !as&& !_hl)return'';const _il=guru?pmp76OpcoesHabilidade2(_gl):[],
 h2=pmp76Habilidade2Valida(_gl);return`${$T[93]}${as?'<small>⭐ Ás +1 BA/DANO</small>':''}
-    ${_hl?`<small>⭐ Mestre ${esc(_ac[tipo]||tipo)}</small>`:''}
+    ${_hl?`<small>⭐ Mestre ${esc(pmp79RotuloTipos(tipos))}</small>`:''}
     ${guru?`${$T[94]}${esc(chave)}${$T[95]}${_il.length?'':'disabled'}><option value="">${_il.length?'Escolher...':'Sem 2ª'}</option>${_il.map(h=>`<option value="${esc(h)}" ${h===h2?'selected':''}>${esc(h)}</option>`).join('')}</select></label>`:''}</div>`;
 }async function pmp76SalvarHabilidade2Roster(treinador,_jl,_kl,nome){const dono=await pegarTokenAtualizado(treinador.id);if(!pmp76GuruDoTreinador(dono))throw new Error('O recurso Corpo do Guru não está ativo.');const roster=await sincronizarRosterTreinadorComCena(dono);
 const slot=roster[_jl]?.[_kl];if(!slot)throw new Error('O Pokémon não está mais neste slot.');if(slot.campoId){const _ll=await pegarTokenAtualizado(slot.campoId);if(!_ll||_ll.metadata[_Fb]!==dono.id||_ll.metadata[_Gb]!==chaveSlotTreinador(_jl,_kl))throw new Error('O Pokémon em campo mudou de slot.');
@@ -3125,8 +3130,7 @@ if(!_Sp){return"";}const _Tp=normalizarMovimentoBase(_Sp.dataset.base);return _T
 await desduplicarHudToken(_Up.id,[]);const tokenAtualizado=await pegarTokenAtualizado(_Up.id);mostrarFichaMestreEncontros(tokenAtualizado||_Up);});}async function trocarTipoFicha(_Vp){await OBR.scene.items.updateItems([_Vp.id],items=>{for(const item of items){
 delete item.metadata[`${PREFIX}/tipoFicha`];}});mostrarEscolhaFicha(_Vp);}const TALENTOS_TREINADOR=PMP71_DADOS[0][4].map(t=>t.id==='mestre-tipo'?{...t,texto:t.texto.replace('Escolha um tipo entre suas Especializações','Escolha um dos 18 tipos')}:t);const TALENTOS_TREINADOR_POR_ID=new Map(TALENTOS_TREINADOR.map(item=>[item.id,item]));const IDS_TALENTOS_TREINADOR=new Set(TALENTOS_TREINADOR_POR_ID.keys());
 function normalizarTalentosTreinador(_Wp){const _Xp=Array.isArray(_Wp)?_Wp:[];return Array.from({length:5},(_,i)=>{const id=typeof _Xp[i]==='string'?_Xp[i]:null;return id&&IDS_TALENTOS_TREINADOR.has(id)?id:null;});}function talentoTreinadorPorId(id){
-return TALENTOS_TREINADOR_POR_ID.get(id)||null;}async function salvarTalentosTreinador(_Yp,lista){const _Zp=normalizarTalentosTreinador(lista);await atualizarMetadataToken(_Yp,{[_J]:_Zp,...(!_Zp.includes('mestre-tipo')?{[_g]:''}:{})});pmp76DonosCena.set(String(_Yp.id),_Yp);
-return _Zp;}const ESPECIALIZACOES_TREINADOR=PMP71_DADOS[0][5];const ESPECIALIZACOES_TREINADOR_POR_ID=new Map(ESPECIALIZACOES_TREINADOR.map(item=>[item.id,item]));const IDS_ESPECIALIZACOES_TREINADOR=new Set(ESPECIALIZACOES_TREINADOR_POR_ID.keys());
+return TALENTOS_TREINADOR_POR_ID.get(id)||null;}async function salvarTalentosTreinador(_Yp,lista){const _Zp=normalizarTalentosTreinador(lista);let salvo;await OBR.scene.items.updateItems([_Yp.id],items=>{const item=items.find(it=>String(it.id)===String(_Yp.id));if(item?.metadata?.[`${PREFIX}/tipoFicha`]!=='treinador')throw new Error('Treinador indisponível.');const antigos=pmp79TiposPorSlot(item);const tipos=_Zp.map((id,i)=>id==='mestre-tipo'?antigos[i]:'');item.metadata[_J]=_Zp;item.metadata[_g]=tipos;salvo=tipos;});if(!salvo)throw new Error('Talentos não salvos.');_Yp.metadata[_J]=_Zp;_Yp.metadata[_g]=salvo;pmp76DonosCena.set(String(_Yp.id),_Yp);return _Zp;}const ESPECIALIZACOES_TREINADOR=PMP71_DADOS[0][5];const ESPECIALIZACOES_TREINADOR_POR_ID=new Map(ESPECIALIZACOES_TREINADOR.map(item=>[item.id,item]));const IDS_ESPECIALIZACOES_TREINADOR=new Set(ESPECIALIZACOES_TREINADOR_POR_ID.keys());
 function normalizarEspecializacoesTreinador(_0p){const _1p=Array.isArray(_0p)?_0p:[];return Array.from({length:6},(_,i)=>{const id=typeof _1p[i]==='string'?_1p[i]:null;return id&&IDS_ESPECIALIZACOES_TREINADOR.has(id)?id:null;});}function especializacaoPorId(id){
 return ESPECIALIZACOES_TREINADOR_POR_ID.get(id)||null;}async function salvarEspecializacoesTreinador(_2p,lista){const _3p=normalizarEspecializacoesTreinador(lista);const teste={..._2p,metadata:{..._2p.metadata,[_I]:_3p}};await atualizarMetadataToken(_2p,{
 [_I]:_3p});pmp76DonosCena.set(String(_2p.id),_2p);return _3p;}const CLASSES_TREINADOR=PMP71_DADOS[0][6];const CLASSES_TREINADOR_POR_ID=new Map(CLASSES_TREINADOR.map(item=>[item.id,item]));
@@ -3531,15 +3535,12 @@ if(_Jv)return;_Jv=true;if(_Hv)_Hv.disabled=true;if(_Iv)_Iv.disabled=true;try{awa
 if(_Iv)_Iv.disabled=true;try{const atualizado=await colarCopiaFichaTreinadorNoToken(_Ev,_Vv);mostrarFichaTreinadorPerNot(atualizado);const _Wv=document.querySelector('#mensagemCopiaFichaTreinador');if(_Wv)_Wv.textContent=`✓ Ficha de ${_Vv.nomeOrigem||'Treinador'} colada com sucesso.`;
 }catch(erro){console.error('Erro ao colar ficha do treinador:',erro);if(_Gv)_Gv.textContent=erro?.message||'Não foi possível colar a ficha.';}finally{_Jv=false;if(_Hv?.isConnected)_Hv.disabled=false;if(_Iv?.isConnected)_Iv.disabled=false;}});
 }function mostrarFichaTreinadorTalEsp(_Xv){const app=document.querySelector("#app");let _Yv=normalizarTalentosTreinador(_Xv.metadata[_J]);let _Zv=normalizarEspecializacoesTreinador(_Xv.metadata[_I]);const rotuloTipo=tipo=>{const _bw=String(tipo||"").toLocaleLowerCase("pt-BR");
-return _bw?_bw.charAt(0).toLocaleUpperCase("pt-BR")+_bw.slice(1):"";};const renderSlotTalento=(id,_cw)=>{const _dw=talentoTreinadorPorId(id);if(!_dw){return`${$T[433]}${_cw}${$T[434]}${_cw+1}${$T[435]}`;}return`${$T[436]}${_cw+1}${$T[437]}${_cw}${$T[438]}${esc(_dw.nome)}${$T[439]}${_cw}${$T[440]}${id==='mestre-tipo'&&_Yv.indexOf(id)===_cw?`${$T[442]}${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${esc(t)}" ${pmp76MestreDoTreinador(_Xv)===t?'selected':''}>${esc(_ac[t]||t)}</option>`).join('')}${$T[443]}Bônus para todos os Pokémon deste tipo na equipe e PC.${$T[444]}`:''}${$T[441]}${_cw}"><p>${esc(_dw.texto)}</p></div>
+return _bw?_bw.charAt(0).toLocaleUpperCase("pt-BR")+_bw.slice(1):"";};const renderSlotTalento=(id,_cw)=>{const _dw=talentoTreinadorPorId(id);if(!_dw){return`${$T[433]}${_cw}${$T[434]}${_cw+1}${$T[435]}`;}return`${$T[436]}${_cw+1}${$T[437]}${_cw}${$T[438]}${esc(_dw.nome)}${$T[439]}${_cw}${$T[440]}${id==='mestre-tipo'?pmp79HtmlMestre(_Xv,_cw):''}${$T[441]}${_cw}"><p>${esc(_dw.texto)}</p></div>
       </div>`;};const renderSlotEspecializacao=(id,_ew)=>{const esp=especializacaoPorId(id);if(!esp){return`${$T[445]}${_ew}${$T[434]}${_ew+1}${$T[446]}`;}const nomeCurto=`${esp.nome} ${rotuloTipo(esp.tipo)}`;return`${$T[436]}${_ew+1}${$T[447]}${_ew}${$T[448]}${esc(nomeCurto)}${$T[449]}${_ew}${$T[450]}${_ew}"><p>${esc(esp.texto)}</p></div>
       </div>`;};app.innerHTML=`
     ${ESTILO_FICHA}
     ${cabecalhoTreinador(_Xv,4)}${$T[451]}${_Yv.filter(Boolean).length}${$T[452]}${_Yv.map((id,indice)=>renderSlotTalento(id,indice)).join("")}${$T[453]}${_Zv.filter(Boolean).length}${$T[454]}${_Zv.map((id,indice)=>renderSlotEspecializacao(id,indice)).join("")}${$T[455]}`;
-ativarCabecalhoTreinador(_Xv);const _0v=document.getElementById('pmp76MestreTipoTreinador');_0v?.addEventListener('change',async()=>{const tipo=_0v.value;_0v.disabled=true;const _fw=document.getElementById('pmp76MestreAviso');try{const dono=await pegarTokenAtualizado(_Xv.id);
-if(!dono|| !normalizarTalentosTreinador(dono.metadata[_J]).includes('mestre-tipo')||tipo&& !MEGA_TIPOS_VALIDOS.includes(tipo))throw new Error('Escolha um dos 18 tipos válidos.');await atualizarMetadataToken(dono,{
-[_g]:tipo});_Xv.metadata[_g]=tipo;pmp76DonosCena.set(String(dono.id),dono);if(_fw)_fw.textContent='✓ Equipe e PC atualizados.';}catch(err){if(_fw)_fw.textContent=String(err.message||err);_0v.value=pmp76MestreDoTreinador(_Xv);}finally{_0v.disabled=false;
-}});const _1v=document.querySelector("#guiaTalentos");const _2v=document.querySelector("#listaGuiaTalentos");const _3v=document.querySelector("#guiaTalentoSubtitulo");let _4v=null;const _5v=()=>{_1v?.classList.remove("aberto");_4v=null;};const abrirGuiaTalentos=_gw=>{
+ativarCabecalhoTreinador(_Xv);pmp79AtivarMestres(_Xv);const _1v=document.querySelector("#guiaTalentos");const _2v=document.querySelector("#listaGuiaTalentos");const _3v=document.querySelector("#guiaTalentoSubtitulo");let _4v=null;const _5v=()=>{_1v?.classList.remove("aberto");_4v=null;};const abrirGuiaTalentos=_gw=>{
 _4v=_gw;if(_3v)_3v.textContent=`Slot ${_gw+1} • escolha um talento`;if(_2v){_2v.innerHTML=TALENTOS_TREINADOR.map(_hw=>`${$T[456]}${_hw.id}${$T[457]}${esc(_hw.nome)}${$T[458]}${esc(_hw.texto)}</span>
         </button>`).join("");_2v.querySelectorAll("[data-talento-escolha]").forEach(_iw=>{_iw.addEventListener("click",async()=>{if(_4v===null)return;const _jw=[..._Yv];_jw[_4v]=_iw.dataset.talentoEscolha;await salvarTalentosTreinador(_Xv,_jw);
 const _kw=await pegarTokenAtualizado(_Xv.id);if(_kw)mostrarFichaTreinadorTalEsp(_kw);});});}_1v?.classList.add("aberto");};document.querySelector("#fecharGuiaTalentos")?.addEventListener("click",_5v);_1v?.addEventListener("click",evento=>{if(evento.target===_1v)_5v();
@@ -3639,7 +3640,7 @@ _Wy.disabled=_zy;});};const _By=async _Yy=>{if(_zy)return;_zy=true;_Ay();try{con
 for(const item of itens)if(item.metadata?.[`${PREFIX}/tipoFicha`]==='pokemon')Object.assign(item.metadata,_Yy);});Object.assign(_5x.metadata,_Yy);pmp64NotificarClimaNaFicha(_5x.id);try{await pmp64AtualizarIniciativaClimaDoToken(_5x);}catch(err){
 console.warn('Atualização de iniciativa do clima:',err);}_ay.textContent=Object.prototype.hasOwnProperty.call(_Yy,_j)?'✓ Battle Bond '+(_Yy[_j]?'ativada.':'desativada.')+' Somente Water Shuriken foi alterado.':'✓ Habilidade salva; bônus de iniciativa e deslocamento atualizados quando aplicáveis.';
 document.getElementById('pmp6Card')?.dispatchEvent(new CustomEvent('pmp:habilidade-amp-atualizada',{detail:{tokenId:_5x.id}}));}catch(erro){_ay.textContent=`Erro ao salvar ativação: ${erro?.message||erro}`;}finally{_zy=false;_Ay();}};_sy?.addEventListener('change',async()=>{
-if(_zy)return;const valor=_sy.value;_zy=true;_Ay();try{await pmp76SalvarHabilidade2(_5x,valor);if(_vy)_vy.textContent='✓ Segunda habilidade salva.';pmp64NotificarClimaNaFicha(_5x.id);await pmp64AtualizarIniciativaClimaDoToken(_5x);}catch(err){
+if(_zy)return;const valor=_sy.value;_zy=true;_Ay();try{await pmp76SalvarHabilidade2(_5x,valor);pmp80NotificarTipo(_5x);if(_vy)_vy.textContent='✓ Segunda habilidade salva.';pmp64NotificarClimaNaFicha(_5x.id);await pmp64AtualizarIniciativaClimaDoToken(_5x);}catch(err){
 if(_vy)_vy.textContent=String(err?.message||err);}finally{_zy=false;_Ay();}});_ty?.addEventListener('click',()=>{const h=pmp76Habilidade2Valida(_5x);if(!pmp76GuruAtivo(_5x))return;if(h==='Electromorphosis')_By({[_m]:!pmp51CargaEletromorfose(_5x)
 });else if(_f.includes(h))_By(pmp76PatchManual(_5x,h,!pmp6ManualHabilidadeLigada(_5x,h)));});if(_ry)pmp71ObservarPainel('guru',_ry,itens=>{const _Zy=itens?.find(it=>String(it.id)===String(_5x.id));if(!_Zy||_zy)return;for(const k of[_Fb,_Gb,_h,_i,_c,_j])_5x.metadata[k]=_Zy.metadata[k];
 if(_Zy.metadata[`${PREFIX}/hpAtual`]!=null)_5x.metadata[`${PREFIX}/hpAtual`]=_Zy.metadata[`${PREFIX}/hpAtual`];_Ay();});_xy?.addEventListener('click',async()=>{if(_zy)return;const cena=await pegarTokenAtualizado(_5x.id);if(!cena|| !pmp77TemBattleBond(cena)||Number(cena.metadata?.[`${PREFIX}/hpAtual`]??1)<=0)return;
@@ -3657,7 +3658,7 @@ const _3y=pmp69HabilidadesDaEspecie(_5x.metadata?.[_7b]);const normal=_3y.normai
 mais.style.display=_Fy.length>_Gy?'':'none';};const _Ly=()=>{const termo=normalizarBuscaPokedexPmp(_cy.value);const _4y=pmp69HabilidadesDaEspecie(_5x.metadata?.[_7b]);const _5y=[..._4y.normais,_4y.oculta].map(nomeCanonicoHabilidadePokemonPmp).filter(Boolean);
 _Fy=HABILIDADES_PMP_NOMES.filter(habilidade=>normalizarBuscaPokedexPmp(habilidade).includes(termo)).sort((a,b)=>(_5y.includes(a)?_5y.indexOf(a):999)-(_5y.includes(b)?_5y.indexOf(b):999));_Gy=60;_dy.scrollTop=0;_Ky();};const _My=async _6y=>{if(_Hy||_Dy)return;
 _Hy=true;_cy.disabled=true;_fy.disabled=true;mais.disabled=true;_gy.textContent=_6y?`Salvando ${_6y}...`:'Removendo habilidade...';try{await salvarHabilidadePokemonPmp(_5x,_6y);if(document.getElementById('pokemonHabilidadeOverlay')!==_by)return;
-_Ey=_6y;pmp74AtualizarStatusStanceNaTela(_5x);_Iy();_Ay();pmp64NotificarClimaNaFicha(_5x.id);try{await pmp64AtualizarIniciativaClimaDoToken(_5x);}catch(err){console.warn('Iniciativa após troca de habilidade:',err);}_ay.textContent=_6y?`✓ ${_6y}${$T[508]}`:'✓ Habilidade removida.';
+_Ey=_6y;pmp80NotificarTipo(_5x);pmp74AtualizarStatusStanceNaTela(_5x);_Iy();_Ay();pmp64NotificarClimaNaFicha(_5x.id);try{await pmp64AtualizarIniciativaClimaDoToken(_5x);}catch(err){console.warn('Iniciativa após troca de habilidade:',err);}_ay.textContent=_6y?`✓ ${_6y}${$T[508]}`:'✓ Habilidade removida.';
 _Jy(true);}catch(erro){console.error('Falha ao salvar habilidade:',erro);_gy.textContent=`Erro: ${erro?.message||String(erro)}`;}finally{_Hy=false;_cy.disabled=false;mais.disabled=false;_fy.disabled= !_Ey;}};nome.addEventListener('click',()=>{
 if(!_Ey)return;const _7y=_7x.hidden;_7x.hidden= !_7y;nome.setAttribute('aria-expanded',_7y?'true':'false');nome.textContent=`${_Ey} ${_7y?'▴':'▾'}`;if(_7y){_8x.textContent=_Ey;const _8y=nomeCanonicoHabilidadePokemonPmp(_Ey);_9x.textContent=_8y?HABILIDADES_PMP_DESCRICOES[_8y]:'Esta habilidade antiga não possui descrição na biblioteca PokédexPMP. Selecione uma habilidade na lupa para atualizar.';
 }});_6x.addEventListener('click',()=>{if(_Hy||_Dy)return;_by.classList.add('aberto');_by.setAttribute('aria-hidden','false');_cy.value='';_gy.textContent=$T[509];_Ly();_cy.focus();});_cy.addEventListener('input',_Ly);_cy.addEventListener('keydown',_9y=>{
@@ -3882,11 +3883,11 @@ STR:'for',DEX:'des',CON:'con',INT:'int',WIS:'sab',CHA:'car'})[a]&&Number.isFinit
 atributo:_1D,sigla,mod:modificadorPorStatus(statusTotalDoToken(_hD,_1D)),ajuste:Number(ajuste)};}).sort((a,b)=>b.mod+b.ajuste-(a.mod+a.ajuste));const _lD=opcoes[0],_mD=pmp6EhCorpoACorpo(move,_hD),modo=pmp6ModoMove(move);const modalidade=pmp6ModalidadeDoMove(move);
 const precisao=normalizarEstagioBuff(_hD?.metadata?.[`${PREFIX}/buff-pres`]??0,'pres');const _nD=pmp6HabilidadeAtiva(_hD),item=pmp6ItemAtivo(_hD);const _oD=pmp76HabilidadesAtivas(_hD),tem=h=>_oD.includes(h);const _pD=_oD.find(h=>h==='Normalize'||_2b[h])||_nD;
 const tipo=pmp6TipoEfetivo(move,_pD,_hD);const _qD=item==='Arceus Plate'?pmp6TipoPlaca(_hD):'';const arceusComPlaca=Boolean(_qD)&& /arceus/i.test(String(_hD?.metadata?.[_7b]||''));const stab=arceusComPlaca?tipo===_qD:tiposAtivosPokemonPmp(_hD).includes(tipo);
-const _rD=[],_sD=[];const _tD=[];let _uD=0,bonusFixo=0,modificadorAcerto=_lD.mod+_lD.ajuste+pb+precisao;const _vD=pmp66MestreTipo(_hD);if(_vD&&modo==='ba'){modificadorAcerto+=2;}if(_vD){bonusFixo+=2+(tipo===_vD?2:0);}let cd=pmp6CdDoMove(move,_lD.mod+_lD.ajuste,pb);
+const _rD=[],_sD=[];const _tD=[];let _uD=0,bonusFixo=0,modificadorAcerto=_lD.mod+_lD.ajuste+pb+precisao;const mestres=pmp79TiposCorrespondentes(_hD),_vD=mestres.length>0,mestreMove=mestres.includes(tipo);if(_vD&&modo==='ba'){modificadorAcerto+=2;}if(_vD){bonusFixo+=2+(mestreMove?2:0);}let cd=pmp6CdDoMove(move,_lD.mod+_lD.ajuste,pb);
 const _wD=modo==='ba'||modo==='cd';const _xD=_mD&&_wD&&pmp6TalentoAtivo(_hD,'mestre-corpo');const _yD= !_mD&&_wD&&pmp6TalentoAtivo(_hD,'mestre-distancia');const _zD=_mD&&modo==='ba'&&pmp6TalentoAtivo(_hD,'investida-poderosa');const _AD=modo==='ba'&&pmp6TalentoAtivo(_hD,'disputador');
-const _BD=[];if(_vD)_BD.push(`Mestre do Tipo ${_ac[_vD]||_vD}: ${modo==='ba'?'+2 BA · ':''}+${2+(tipo===_vD?2:0)} dano`);if(_iD.treinadorAs===true){bonusFixo+=1;if(modo==='ba')modificadorAcerto+=1;_BD.push(modo==='ba'?'Treinador Ás: +1 acerto (BA) · +1 dano':'Treinador Ás: +1 dano'+(modo==='cd'?' (CD inalterada)':''));
+const _BD=[];if(_vD)_BD.push(`Mestre do Tipo ${pmp79RotuloTipos(mestres)}: ${modo==='ba'?'+2 BA · ':''}+${2+(mestreMove?2:0)} dano`);if(_iD.treinadorAs===true){bonusFixo+=1;if(modo==='ba')modificadorAcerto+=1;_BD.push(modo==='ba'?'Treinador Ás: +1 acerto (BA) · +1 dano':'Treinador Ás: +1 dano'+(modo==='cd'?' (CD inalterada)':''));
 }const _CD=_xD||_yD?10:0;if(_CD){if(modo==='ba')modificadorAcerto-=5;else cd-=5;const nomeMestre=_xD?'Mestre Corpo a Corpo':'Mestre à Distância';_BD.push(`${nomeMestre}: ${modo==='ba'?'BA':'CD'} −5 · dano +10${modo==='cd'?' (sucesso ou falha)':''}`);
-}if(_zD)_BD.push($T[586]);if(_AD)_BD.push($T[587]);const add=(v,nome)=>{_uD+=v;_rD.push(`${nome} +${String(v).replace('.',',')}`);};if(_vD)_sD.push(`Mestre do Tipo ${_ac[_vD]||_vD}: +2 BA nos ataques; +2 dano geral${tipo===_vD?' e +2 no dano deste tipo':''}. Nenhum bônus na CD.`);
+}if(_zD)_BD.push($T[586]);if(_AD)_BD.push($T[587]);const add=(v,nome)=>{_uD+=v;_rD.push(`${nome} +${String(v).replace('.',',')}`);};if(_vD)_sD.push(`Mestre do Tipo ${pmp79RotuloTipos(mestres)}: +2 BA nos ataques; +2 dano geral${mestreMove?' e +2 no dano deste tipo':''}. Nenhum bônus na CD.`);
 if(stab)add(1,'STAB');if(megaAtivaNoToken(_hD))add(1,'Mega');if(item==='Life Orb'){add(1,'Life Orb');_sD.push($T[588]);}const _DD=(nome,valor,regra)=>{bonusFixo+=valor;_tD.push({nome,valor,regra});_sD.push(`${nome}: +${valor} de dano fixo (${regra}, Proficiência +${pb}${$T[589]}`);
 };if(item==='Punching Glove'){if(pmp6EhSoco(move)){_DD('Punching Glove',pb,'Proficiência completa');_sD.push($T[590]);}else _sD.push($T[591]);}if(item==='Muscle Band'){if(_mD)_DD('Muscle Band',Math.max(1,Math.floor(pb/2)),$T[592]);else _sD.push($T[593]);
 }if(item==='Wise Glasses'){if(!_mD)_DD('Wise Glasses',Math.max(1,Math.floor(pb/2)),$T[594]);else _sD.push($T[595]);}if(item==='Wide Lens'){modificadorAcerto+=1;cd+=1;_sD.push($T[596]);}if(item==='Choice Band'&&_mD){add(1,'Choice Band');_sD.push($T[597]);
@@ -4033,8 +4034,8 @@ if(_BF===null){_jE($T[686]);return;}const _CF=pmp51TipoCura(_bE.move);if(_CF==='
 _jE('Erro na cura: '+String(err?.message||err));}finally{_kE(false);renderizar();}});q('pmp6RolarExtras').addEventListener('click',async()=>{if(_9D)return;_kE(true);try{const novo=await pegarTokenAtualizado(_6D.id);if(!novo)throw new Error('Pokémon não encontrado.');
 Object.assign(_6D.metadata,novo.metadata);_bE=pmp6Estado(_6D);const seq=pmp77Estado(_6D,_bE.move);if(seq?.fase==='extras')await _nE(seq);}catch(err){_jE('Erro nos golpes extras: '+String(err?.message||err));}finally{_kE(false);renderizar();}
 });document.querySelectorAll('.talentoCombate').forEach(botao=>{botao.addEventListener('click',()=>setTimeout(()=>{if(card.isConnected)renderizar();},0));});for(const id of['buff-pres','buff-atq','buff-atqsp']){const _DF=q(id);_DF?.addEventListener('input',()=>{
-_6D.metadata[`${PREFIX}/${id}`]=Number(_DF.value)||0;renderizar();});}renderizar();void _eE();card.addEventListener('pmp:habilidade-amp-atualizada',()=>{void _eE();});let _pE=null;pmp71ObservarPainel('moves',card,_EF=>{const _FF=Array.isArray(_EF)?_EF.find(it=>String(it.id)===String(_6D.id)):null;
-if(_FF?.metadata){if(!_9D)for(const k of[_Fb,_Gb,_h,_i,_c,_j,PMP78_TIPO])_6D.metadata[k]=_FF.metadata[k];if(!_9D&&(pmp77Config(_6D,_bE.move)||pmp77Estado(_6D,_bE.move))&&_FF.metadata[pmp66Chave(_Vb)]===_bE.id){for(const chave of[_k,_Wb]){const k=pmp66Chave(chave);
+_6D.metadata[`${PREFIX}/${id}`]=Number(_DF.value)||0;renderizar();});}renderizar();void _eE();card.addEventListener('pmp:habilidade-amp-atualizada',evento=>{if(String(evento.detail?.tokenId)!==String(_6D.id))return;renderizar();void _eE();});let _pE=null;pmp71ObservarPainel('moves',card,_EF=>{const _FF=Array.isArray(_EF)?_EF.find(it=>String(it.id)===String(_6D.id)):null;
+if(_FF?.metadata){if(!_9D)for(const k of[_Fb,_Gb,_h,_i,_c,_j,PMP78_TIPO,_x,`${PREFIX}/pokemon-habilidade`,_7b,`${PREFIX}/mega-config`,`${PREFIX}/mega-ativa`])_6D.metadata[k]=_FF.metadata[k];if(!_9D&&(pmp77Config(_6D,_bE.move)||pmp77Estado(_6D,_bE.move))&&_FF.metadata[pmp66Chave(_Vb)]===_bE.id){for(const chave of[_k,_Wb]){const k=pmp66Chave(chave);
 _6D.metadata[k]=_FF.metadata[k];}}if(!_9D&&pmp6TipoExecucao(_bE.move)==='cd'&&_FF.metadata[pmp66Chave(_Vb)]===_bE.id){for(const chave of[_Wb,_t,_q]){const k=pmp66Chave(chave);if(Object.prototype.hasOwnProperty.call(_FF.metadata,k))_6D.metadata[k]=_FF.metadata[k];
 }}if(pmp51EhAegislash(_FF)){_6D.metadata[_l]=_FF.metadata[_l];_6D.metadata[_x]=_FF.metadata[_x];}for(const campo of['hpAtual','hpMax']){const _GF=`${PREFIX}/${campo}`;if(Object.prototype.hasOwnProperty.call(_FF.metadata,_GF))_6D.metadata[_GF]=_FF.metadata[_GF];
 }}if(_pE!==null)clearTimeout(_pE);_pE=setTimeout(()=>{_pE=null;if(card.isConnected)void _eE();},160);},()=>{if(_pE!==null)clearTimeout(_pE);_pE=null;_dE++;});void pegarTokenAtualizado(_6D.id).then(_HF=>{if(!card.isConnected|| !_HF?.metadata||_9D)return;
@@ -4536,7 +4537,7 @@ _4P.pericias.forEach(_5P=>{_3P[_5P.id]=valorPericiaPokemonV23(_2P,_5P.id,_4P.atr
       ${ESTILO_FICHA}
       ${cabecalhoPokemon(_2P,3)}
       ${htmlTalentosPokemonCatalogo(_2P)}${$T[963]}${(()=>{const naturais=periciasNaturaisPokemonPmp(_2P);const _6P=PERICIAS.flatMap(grupo=>grupo.pericias).filter(p=>naturais.has(p.id)).map(p=>p.nome);return _6P.length?esc(_6P.join(' • ')):'Nenhuma perícia natural registrada para esta espécie.';
-})()}${$T[964]}${PERICIAS.flatMap(g=>g.pericias).map(p=>`<option value="${p.id}" ${_2P.metadata?.[_Pb]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}${$T[965]}${pmp66MestreTipo(_2P)?`${$T[967]}${esc(_ac[pmp66MestreTipo(_2P)]||pmp66MestreTipo(_2P))}${$T[968]}`:''}
+})()}${$T[964]}${PERICIAS.flatMap(g=>g.pericias).map(p=>`<option value="${p.id}" ${_2P.metadata?.[_Pb]===p.id?'selected':''}>${esc(p.nome)}</option>`).join('')}${$T[965]}${pmp66MestreTipo(_2P)?`${$T[967]}${esc(pmp79RotuloTipos(pmp79TiposCorrespondentes(_2P)))}${$T[968]}`:''}
       ${criarPericiasPokemon(_3P,_2P)}${$T[966]}`;ativarCabecalhoPokemon(_2P);ativarTalentosPokemonCatalogo(_2P);ativarPericiaLealdadePokemonPmp(_2P);ativarRolagensPericiasPokemon(_2P);const salvarPericiasPokemonDaTela=async()=>{const _7P={};
 PERICIAS.forEach(grupo=>{grupo.pericias.forEach(_8P=>{_7P[_8P.id]=document.querySelector(`#pokemon-pericia-${_8P.id}`)?.value?.trim()||'';});});await OBR.scene.items.updateItems([_2P.id],items=>{for(const item of items){PERICIAS.forEach(_9P=>{
 _9P.pericias.forEach(_aQ=>{const chave=`${PREFIX}/pokemon-pericia-${_aQ.id}`;const _bQ=String(_7P[_aQ.id]??"").trim();if(!_bQ)return;const _cQ=Number(_bQ.replace(',','.'));if(!Number.isFinite(_cQ))return;const automatico=valorPericiaAutoPokemonPmp(item,_aQ.id,_9P.atributo);
@@ -4592,23 +4593,90 @@ function pmp78AtivarHpStatus(token){
     }
   });
 }
-function pmp78HabilidadeTipo(token){return pmp76HabilidadesAtivas(token).find(h=>h==='Libero'||h==='Protean')||'';}
+// V80 — Libero / Protean: controle manual persistente, tipagem única e atualização imediata do STAB.
+function pmp78HabilidadeTipo(token){
+ for(const nome of pmp76HabilidadesAtivas(token)){
+  const n=normalizarBuscaPokedexPmp(nome);
+  if(n==='libero'||n==='liberto')return 'Libero';
+  if(n==='protean')return 'Protean';
+ }
+ return '';
+}
 function pmp78TipoAtivo(token){const tipo=token?.metadata?.[PMP78_TIPO];return !iniciativaForaDoCampo(token)&&MEGA_TIPOS_VALIDOS.includes(tipo)?tipo:'';}
-function pmp78HtmlTipo(token){return `<section id="pmp78TipoPainel" style="margin:7px 0;padding:8px;border:1px solid #8294a8;border-radius:8px" ${pmp78HabilidadeTipo(token)||pmp78TipoAtivo(token)?'':'hidden'}><strong id="pmp78TipoTitulo"></strong><div id="pmp78TipoInfo" style="margin:4px 0;font-size:11px"></div><label for="pmp78TipoEscolha">Novo tipo</label><select id="pmp78TipoEscolha" data-no-autosave="1" style="width:100%;min-height:30px"><option value="">Escolher elemento...</option>${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${t}">${esc(_ac[t]||t)}</option>`).join('')}</select><button type="button" id="pmp78TipoAtivar" style="width:100%;margin-top:5px">⚡ ATIVAR</button><button type="button" id="pmp78TipoReset" style="width:100%;margin-top:5px" hidden>↩ RESTAURAR TIPAGEM ORIGINAL</button><small id="pmp78TipoAviso" role="status"></small></section>`;}
+function pmp80NotificarTipo(token){
+ const detalhe={tokenId:String(token.id)};
+ document.getElementById('pmp78TipoPainel')?.dispatchEvent(new CustomEvent('pmp:tipo-habilidade-atualizado',{detail:detalhe}));
+ document.getElementById('pmp6Card')?.dispatchEvent(new CustomEvent('pmp:habilidade-amp-atualizada',{detail:detalhe}));
+}
+function pmp78HtmlTipo(token){
+ const hab=pmp78HabilidadeTipo(token),tipo=pmp78TipoAtivo(token);
+ const rotulo=tiposAtivosPokemonPmp(token).map(t=>_ac[t]||t).join(' / ');
+ return `<section id="pmp78TipoPainel" data-token-id="${esc(token.id)}" style="margin:7px 0;padding:8px;border:1px solid #8294a8;border-radius:8px" ${hab||tipo?'':'hidden'}>
+ <style>#pmp78TipoPainel[hidden],#pmp78TipoPainel [hidden]{display:none!important}#pmp78TipoPainel button{width:100%;margin-top:5px;min-height:34px}#pmp78TipoPainel select{display:block;width:100%;min-height:34px;margin-top:5px}</style>
+ <strong id="pmp78TipoTitulo">${esc(hab||'Tipagem temporária')}</strong><div id="pmp78TipoInfo" style="margin:5px 0;font-weight:700">TIPAGEM ATUAL: ${esc(rotulo||'—')}</div>
+ <div id="pmp80TipoEdicao" ${tipo?'hidden':''}><label for="pmp78TipoEscolha">Escolha o elemento do próximo Move (18 tipos)</label>
+ <select id="pmp78TipoEscolha" data-no-autosave="1"><option value="">Escolher elemento...</option>${MEGA_TIPOS_VALIDOS.map(t=>`<option value="${t}">${esc(_ac[t]||t)}</option>`).join('')}</select></div>
+ <button type="button" id="pmp78TipoAtivar" ${tipo?'hidden':''}>⚡ ATIVAR ${esc((hab||'HABILIDADE').toUpperCase())}</button>
+ <button type="button" id="pmp78TipoReset" ${tipo?'':'hidden'}>↩ RESTAURAR TIPAGEM ORIGINAL</button>
+ <small id="pmp78TipoAviso" role="status" style="display:block;margin-top:5px"></small></section>`;
+}
 function pmp78AtivarTipo(token){
- const painel=document.getElementById('pmp78TipoPainel');if(!painel)return;
- const sel=painel.querySelector('#pmp78TipoEscolha'),btn=painel.querySelector('#pmp78TipoAtivar'),reset=painel.querySelector('#pmp78TipoReset'),info=painel.querySelector('#pmp78TipoInfo'),titulo=painel.querySelector('#pmp78TipoTitulo'),aviso=painel.querySelector('#pmp78TipoAviso');
- let estado=token,ocupado=false;
- function atualizar(){const hab=pmp78HabilidadeTipo(estado),tipo=pmp78TipoAtivo(estado),fora=iniciativaForaDoCampo(estado);painel.hidden=!hab&&!tipo;titulo.textContent=hab||'Tipagem temporária';info.textContent=`TIPAGEM ATUAL: ${tiposAtivosPokemonPmp(estado).map(t=>_ac[t]||t).join(' / ')||'—'}${tipo?' · STAB atualizado':' · uma ativação por entrada em campo'}`;
- if(tipo)sel.value=tipo;sel.disabled=ocupado||!!tipo||!hab||fora;btn.hidden=!!tipo;btn.disabled=ocupado||!hab||fora||!MEGA_TIPOS_VALIDOS.includes(sel.value);btn.textContent='⚡ ATIVAR '+(hab||'HABILIDADE').toUpperCase();reset.hidden=!tipo;reset.disabled=ocupado;
- const linha=document.getElementById('pokemonTipagemLinha');if(linha){const ts=tiposAtivosPokemonPmp(estado);linha.textContent=ts.length?`${ts.length===1?'TIPO':'TIPOS'}: ${ts.map(t=>_ac[t]||t).join(' • ')}`:'Escolha uma espécie para mostrar seus tipos';}}
- async function gravar(tipo){if(ocupado||pmp6CdResolvendo||document.getElementById('pmp6Card')?.dataset?.ocupado==='1')return;ocupado=true;atualizar();try{
- await OBR.scene.items.updateItems([token.id],items=>{const item=items.find(i=>String(i.id)===String(token.id));if(!pmp6AlvoPokemonValido(item))throw new Error('Pokémon indisponível.');if(tipo&&(!pmp78HabilidadeTipo(item)||iniciativaForaDoCampo(item)||pmp78TipoAtivo(item)||!MEGA_TIPOS_VALIDOS.includes(tipo)))throw new Error('Ativação indisponível; confira a habilidade e a entrada em campo.');item.metadata[PMP78_TIPO]=tipo||null;});
- const salvo=await pegarTokenAtualizado(token.id);if(!salvo)throw new Error('Não foi possível confirmar a tipagem.');estado=salvo;token.metadata[PMP78_TIPO]=salvo.metadata[PMP78_TIPO]??null;aviso.textContent=tipo?'✓ Tipagem e STAB atualizados.':'✓ Tipagem original restaurada.';
- document.getElementById('pmp6Card')?.dispatchEvent(new CustomEvent('pmp:habilidade-amp-atualizada',{detail:{tokenId:token.id}}));
- }catch(e){aviso.textContent=String(e?.message||e);}finally{ocupado=false;atualizar();}}
- sel.addEventListener('change',atualizar);btn.addEventListener('click',()=>void gravar(sel.value));reset.addEventListener('click',()=>{if(confirm('Restaurar a tipagem original? Use ao sair de campo ou para corrigir uma ativação.')){sel.value='';void gravar(null);}});
- pmp71ObservarPainel('tipo-habilidade',painel,itens=>{const novo=itens?.find(i=>String(i.id)===String(token.id));if(!novo||ocupado)return;estado=novo;token.metadata[PMP78_TIPO]=novo.metadata?.[PMP78_TIPO]??null;atualizar();});atualizar();
+ const painel=document.getElementById('pmp78TipoPainel');if(!painel||painel.dataset.pmp80Ativo==='1')return;painel.dataset.pmp80Ativo='1';
+ const q=id=>painel.querySelector('#'+id),sel=q('pmp78TipoEscolha'),btn=q('pmp78TipoAtivar'),reset=q('pmp78TipoReset'),info=q('pmp78TipoInfo'),titulo=q('pmp78TipoTitulo'),aviso=q('pmp78TipoAviso'),edicao=q('pmp80TipoEdicao');
+ let ocupado=false;
+ function atualizar(){
+  if(!painel.isConnected)return;
+  const hab=pmp78HabilidadeTipo(token),tipo=pmp78TipoAtivo(token),fora=iniciativaForaDoCampo(token),ts=tiposAtivosPokemonPmp(token);
+  painel.hidden=!hab&&!tipo;titulo.textContent=hab||'Tipagem temporária';
+  info.textContent=`TIPAGEM ATUAL: ${ts.map(t=>_ac[t]||t).join(' / ')||'—'}${tipo?' · STAB: '+(_ac[tipo]||tipo):''}`;
+  edicao.hidden=!!tipo||!hab;sel.disabled=ocupado||!!tipo||!hab||fora;btn.hidden=!!tipo||!hab;btn.disabled=ocupado||!hab||fora;
+  btn.textContent='⚡ ATIVAR '+(hab||'HABILIDADE').toUpperCase();reset.hidden=!tipo;reset.disabled=ocupado;
+  if(fora&&hab&&!ocupado)aviso.textContent='Pokémon fora de campo. Marque o retorno ao campo na iniciativa para ativar.';
+  const linha=document.getElementById('pokemonTipagemLinha');if(linha)linha.textContent=ts.length?`${ts.length===1?'TIPO':'TIPOS'}: ${ts.map(t=>_ac[t]||t).join(' • ')}`:'Escolha uma espécie para mostrar seus tipos';
+ }
+ function sincronizar(novo){
+  if(!novo?.metadata)return;
+  for(const k of[PMP78_TIPO,_x,_7b,_h,_Fb,_Gb,`${PREFIX}/pokemon-habilidade`]){
+   if(Object.prototype.hasOwnProperty.call(novo.metadata,k))token.metadata[k]=novo.metadata[k];else delete token.metadata[k];
+  }
+  // Mega pode substituir a habilidade; copiar também sua configuração e estado.
+  for(const k of [`${PREFIX}/mega-config`,`${PREFIX}/mega-ativa`]){
+   if(Object.prototype.hasOwnProperty.call(novo.metadata,k))token.metadata[k]=novo.metadata[k];else delete token.metadata[k];
+  }
+ }
+ async function gravar(tipo){
+  if(ocupado)return;
+  if(pmp6CdResolvendo||pmp6CdPendente||pmp51CuraPendente||document.getElementById('pmp6Card')?.dataset?.ocupado==='1'){
+   aviso.textContent='Conclua ou cancele a rolagem/mira antes de mudar a tipagem.';return;
+  }
+  ocupado=true;aviso.textContent='Salvando tipagem...';atualizar();
+  try{
+   await pmp65FilasSalvarStatus.get(token.id)?.catch(()=>{});
+   const antes=await pegarTokenAtualizado(token.id);if(!pmp6AlvoPokemonValido(antes))throw new Error('Pokémon indisponível.');
+   let aplicado=false,mesmoTipo=false;
+   await OBR.scene.items.updateItems([token.id],items=>{
+    const item=items.find(i=>String(i.id)===String(token.id));if(!pmp6AlvoPokemonValido(item))throw new Error('Pokémon indisponível.');
+    if(tipo){
+     if(!MEGA_TIPOS_VALIDOS.includes(tipo)||!pmp78HabilidadeTipo(item))throw new Error('Selecione uma habilidade e um elemento válidos.');
+     if(iniciativaForaDoCampo(item))throw new Error('Pokémon fora de campo.');
+     if(pmp78TipoAtivo(item))throw new Error('Habilidade já ativada nesta entrada em campo.');
+     const atuais=tiposAtivosPokemonPmp(item);if(atuais.length===1&&atuais[0]===tipo){mesmoTipo=true;return;}
+    }
+    if(tipo)item.metadata[PMP78_TIPO]=tipo;else delete item.metadata[PMP78_TIPO];aplicado=true;
+   });
+   const salvo=await pegarTokenAtualizado(token.id);if(!salvo)throw new Error('Não foi possível confirmar a tipagem.');sincronizar(salvo);
+   if(mesmoTipo){aviso.textContent='O Pokémon já possui esse tipo único; a ativação não foi gasta.';return;}
+   if(!aplicado||pmp78TipoAtivo(salvo)!==(tipo||''))throw new Error('A tipagem não foi confirmada; confira o estado do Pokémon.');
+   sel.value='';aviso.textContent=tipo?'✓ '+(_ac[tipo]||tipo)+' é agora o único tipo. STAB atualizado.':'✓ Tipagem original restaurada.';
+   pmp80NotificarTipo(token);
+  }catch(e){aviso.textContent=String(e?.message||e);}finally{ocupado=false;atualizar();}
+ }
+ btn.addEventListener('click',()=>{if(!MEGA_TIPOS_VALIDOS.includes(sel.value)){aviso.textContent='Escolha um dos 18 elementos e clique em ativar.';sel.focus();return;}void gravar(sel.value);});
+ sel.addEventListener('change',()=>{aviso.textContent=sel.value?'Clique em ATIVAR para assumir somente '+(_ac[sel.value]||sel.value)+'.':'';});
+ reset.addEventListener('click',()=>{if(confirm('Restaurar a tipagem original? Use ao sair de campo ou para corrigir uma ativação.'))void gravar(null);});
+ painel.addEventListener('pmp:tipo-habilidade-atualizado',evento=>{if(String(evento.detail?.tokenId)===String(token.id))atualizar();});
+ pmp71ObservarPainel('tipo-habilidade',painel,itens=>{const novo=itens?.find(i=>String(i.id)===String(token.id));if(!novo||ocupado)return;sincronizar(novo);atualizar();});
+ atualizar();
 }
 
 let pluginInicializado=false;OBR.onReady(async()=>{
